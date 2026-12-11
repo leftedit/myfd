@@ -720,6 +720,9 @@ export function buildStairRails(s: StairsEntity): { group: THREE.Group; collider
   };
   side(0.08);
   side(width - 0.08);
+  // Close off the space under the high end with a panelled wall, so you can't walk in
+  // underneath the stairs and get wedged.
+  p.box('panelling', '#ffffff', width / 2, (STOREY_HEIGHT - 0.25) / 2, len - 0.03, width, STOREY_HEIGHT - 0.25, 0.06);
   const inner = p.toGroup();
   // Handrails: sloped boxes (PartBuilder only rotates about Y, so add them as meshes)
   const railLen = Math.hypot(len, STOREY_HEIGHT);
@@ -762,5 +765,14 @@ export function buildStairRails(s: StairsEntity): { group: THREE.Group; collider
         minY: base, maxY: base + top,
       });
     }
+  {
+    const a = V3(origin.x, 0, origin.z).addScaledVector(run, len - 0.08);
+    const b = a.clone().addScaledVector(across, width).addScaledVector(run, 0.1);
+    colliders.push({
+      minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x),
+      minZ: Math.min(a.z, b.z), maxZ: Math.max(a.z, b.z),
+      minY: base, maxY: base + STOREY_HEIGHT - 0.3,
+    });
+  }
   return { group, colliders };
 }

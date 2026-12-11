@@ -32,7 +32,7 @@ const CARPET = 1, CARPETRED = 2, MARBLE = 3, FLOORTILE = 4, PARQUET = 5, GRASS =
 // Ceiling ids
 const C_PLASTER = 1, C_TILE = 2, C_ORNATE = 3;
 
-function rng(seed: number) {
+export function rng(seed: number) {
   let s = seed;
   return () => {
     s = (s * 1664525 + 1013904223) >>> 0;
@@ -40,7 +40,7 @@ function rng(seed: number) {
   };
 }
 
-class LB {
+export class LB {
   L: Level;
   constructor(w: number, h: number, name: string) {
     this.L = createEmptyLevel(w, h, name);
@@ -114,11 +114,11 @@ class LB {
   }
 }
 
-const mood = (m: string): MusicSpec => ({ kind: 'mood', mood: m });
-const midi = (file: string): MusicSpec => ({ kind: 'midi', file });
+export const mood = (m: string): MusicSpec => ({ kind: 'mood', mood: m });
+export const midi = (file: string): MusicSpec => ({ kind: 'midi', file });
 
 /** Recursive-backtracker hedge maze in the rectangle (odd width/height), with some loops. */
-function hedgeMaze(b: LB, x0: number, y0: number, w: number, h: number, seed: number) {
+export function hedgeMaze(b: LB, x0: number, y0: number, w: number, h: number, seed: number) {
   const r = rng(seed);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) b.wall(0, x0 + x, y0 + y, HEDGE);
   const cw = (w - 1) / 2, ch = (h - 1) / 2;
@@ -314,8 +314,8 @@ export function buildDemoLevel(): Level {
   b.prop(0, 57, 59, 'coffee_table', 1);
   b.prop(0, 47, 61, 'umbrella_stand');
   b.prop(0, 44, 49, 'plant');
-  b.paint(0, 40, 52, 'W', true);
-  b.paint(0, 40, 56, 'W', true);
+  b.paint(0, 40, 54, 'W'); // west wall backs onto the toilets: normal-sized pictures,
+  b.paint(0, 40, 56, 'W'); // clear of the Ladies (y52) and Gents (y58) doors
   b.paint(0, 59, 52, 'E', true);
   b.paint(0, 59, 57, 'E', true);
   b.zone('Reception', 0, 40, 49, 59, 61, midi('lobby.mid'), 'hall', 'indoor');

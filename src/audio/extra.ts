@@ -228,9 +228,10 @@ export function playExtraSfx(ctx: BaseAudioContext, dest: AudioNode, name: Extra
     }
     case 'baby_cry': {
       let tt = t;
-      for (let i = 0; i < 3; i++) {
-        const dur = rnd(0.8, 1.1);
-        const p = rnd(0.92, 1.08);
+      // Two short, quiet wails (was three long ones)
+      for (let i = 0; i < 2; i++) {
+        const dur = rnd(0.45, 0.65);
+        const p = rnd(0.8, 0.9);
         vox(ctx, dest, tt, {
           dur,
           f0: [400, 470, 505, 495, 475, 440, 380].map((x) => x * p),
@@ -238,12 +239,12 @@ export function playExtraSfx(ctx: BaseAudioContext, dest: AudioNode, name: Extra
           formants: [[1100, 5, 1], [1900, 6, 0.5], [3500, 6, 0.2]],
           vib: { rate: 6, cents: 35 },
           breath: 0.15,
-          level: 0.45,
+          level: 0.22,
         });
         tt += dur;
         // gasp
         noiseHit(ctx, dest, tt + 0.08, { type: 'bandpass', freq: 2200, q: 2, gain: 0.08, attack: 0.08, decay: 0.15 });
-        tt += rnd(0.3, 0.4);
+        tt += rnd(0.2, 0.3);
       }
       return tt - t + 0.5;
     }
@@ -272,7 +273,7 @@ class Mower extends LoopBase {
   private doppler = 1;
   private nextMod = 0;
   constructor(ctx: BaseAudioContext, dest: AudioNode) {
-    super(ctx, dest, 0.7, 1.5);
+    super(ctx, dest, 0.35, 1.5); // half as loud as before
     this.fire = this.run(ctx.createOscillator());
     this.fire.type = 'sawtooth';
     this.fire.frequency.value = 28;

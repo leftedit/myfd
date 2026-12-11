@@ -328,6 +328,14 @@ export class Npc {
     const zones = this.def.wanderZones
       .map((n) => this.ctx.zones.find((z) => z.name === n && (z.floor === this.entity.floor || z.floor === -1)))
       .filter((z): z is Zone => !!z);
+    if (!zones.length) {
+      // None of this character's usual haunts exist in this map: wander the area round their post
+      const px = this.entity.x, py = this.entity.y;
+      const home = this.ctx.zones
+        .filter((z) => (z.floor === this.entity.floor || z.floor === -1) && px >= z.x && px < z.x + z.w && py >= z.y && py < z.y + z.h)
+        .sort((a, b) => a.w * a.h - b.w * b.h)[0];
+      if (home) zones.push(home);
+    }
     const W = this.ctx.nav.w;
     for (let tries = 0; tries < 8 && zones.length; tries++) {
       const z = pick(zones);

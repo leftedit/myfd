@@ -1,3 +1,4 @@
+import { PRESETS, Preset } from './presets';
 // DOM user interface: top bar, tool palette, properties panel, validation list,
 // status bar, context menu and modal dialogs.
 
@@ -221,6 +222,7 @@ export class UI {
       el('button', { title: 'Open a level JSON file', onclick: () => fileInput.click() }, 'Open…'),
       el('button', { title: 'Validate and download <name>.json (Ctrl+S)', onclick: () => this.save() }, 'Save/Export'),
       el('button', { title: 'Load /maps/demo.json', onclick: () => void this.loadDemo() }, 'Load demo'),
+      this.presetSelect(),
       fileInput,
       el('span', { class: 'sep' }),
       this.undoBtn,
@@ -898,6 +900,26 @@ export class UI {
     } catch (err) {
       this.ed.say(`Could not open ${file.name}: ${(err as Error).message}`, true);
     }
+  }
+
+  private presetSelect(): HTMLSelectElement {
+    const sel = el('select', { title: 'Start from a preset level' }) as HTMLSelectElement;
+    sel.append(el('option', { value: '' }, 'Presets…'));
+    PRESETS.forEach((p, i) => sel.append(el('option', { value: String(i), title: p.blurb }, p.name)));
+    sel.addEventListener('change', () => {
+      const p = PRESETS[Number(sel.value)];
+      sel.value = '';
+      if (p) void this.loadPreset(p);
+    });
+    return sel;
+  }
+
+  private async loadPreset(p: Preset): Promise<void> {
+    if (this.hasWork() && !(await confirmDialog('Load preset', `Replace the current map with "${p.name}"?\n\n${p.blurb}`, 'Load'))) return;
+    this.ed.loadLevel(p.build());
+    this.r.fit();
+    this.validate(false);
+    this.ed.say(`Loaded preset: ${p.name}. ${p.blurb}`);
   }
 
   private async loadDemo(): Promise<void> {
