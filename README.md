@@ -1,4 +1,4 @@
-# The Hotel — 90s-style exploration engine
+# myfd — 90s-style exploration engine
 
 A first-person exploration game in the spirit of late-90s adventure games, running entirely in the browser.
 See [PLAN.md](PLAN.md) for the design.
@@ -23,6 +23,7 @@ npm run dev
 | Mouse | look (click the view to capture the mouse) |
 | Click / E | use, open, read, take |
 | Tab | inventory (double-click an item to examine it) |
+| F | break wind (people nearby will comment) |
 | Esc | pause / settings |
 | F2 | cycle resolution (320×240 → 640×480 → 1024×768 → native) |
 | F3 | debug overlay (fps, position, zone) |
@@ -59,3 +60,9 @@ src/editor   the grid map tool
 - x runs east and y runs south (world X/Z).
 - Floors are 3.5 m apart.
 - A prop at `rot 0` faces south. Each rotation step turns it clockwise: S → W → N → E.
+
+## Playing online (GitHub Pages)
+
+`.github/workflows/pages.yml` builds the game and publishes it to GitHub Pages on every push to `main`.
+Turn it on once in the repo: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+The game is then at `https://<user>.github.io/myfd/` and the map tool at `https://<user>.github.io/myfd/editor.html`.

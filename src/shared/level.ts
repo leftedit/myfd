@@ -96,7 +96,18 @@ export interface SoundEntity extends EntityBase {
   radius: number;
 }
 
+/** A character. x/y is their post (where they stand when idle or summoned). */
+export interface NpcEntity extends EntityBase {
+  type: 'npc';
+  npcId: string; // key into the game's character registry, e.g. 'bobby'
+  facing: Dir; // which way they face at their post
+}
+
+/** Characters the game knows (their looks, routines and dialogue live in src/game/characters.ts). */
+export const NPC_IDS = ['bobby', 'wilbur', 'barrymore', 'biscuit', 'child_a', 'child_b', 'child_c'];
+
 export type Entity =
+  | NpcEntity
   | DoorEntity
   | LightEntity
   | SwitchEntity

@@ -614,8 +614,15 @@ function drum(ctx: BaseAudioContext, dest: AudioNode, note: number, vel: number,
   switch (note) {
     case 35:
     case 36: // kick
-      toneHit(ctx, dest, t, { freq: 120, freqEnd: 45, sweep: 0.06, gain: v * (brush ? 0.6 : 0.9), decay: 0.35 });
-      noiseHit(ctx, dest, t, { type: 'lowpass', freq: 1500, gain: v * 0.15, decay: 0.01 });
+      if (brush) {
+        toneHit(ctx, dest, t, { freq: 120, freqEnd: 45, sweep: 0.06, gain: v * 0.6, decay: 0.35 });
+        noiseHit(ctx, dest, t, { type: 'lowpass', freq: 1500, gain: v * 0.15, decay: 0.01 });
+      } else {
+        // tight, punchy kick: fast pitch drop, click on top, short sub tail
+        toneHit(ctx, dest, t, { freq: 160, freqEnd: 48, sweep: 0.035, gain: v * 1.0, decay: 0.28 });
+        toneHit(ctx, dest, t, { type: 'triangle', freq: 58, gain: v * 0.35, attack: 0.004, decay: 0.22 });
+        noiseHit(ctx, dest, t, { type: 'highpass', freq: 2500, gain: v * 0.3, decay: 0.008 });
+      }
       break;
     case 37: // side stick
       toneHit(ctx, dest, t, { freq: 1700, gain: v * 0.12, decay: 0.02 });
@@ -632,8 +639,10 @@ function drum(ctx: BaseAudioContext, dest: AudioNode, note: number, vel: number,
           toneHit(ctx, dest, t, { freq: 200, gain: v * 0.06, decay: 0.05 });
         }
       } else {
-        noiseHit(ctx, dest, t, { type: 'bandpass', freq: 2600, q: 0.6, gain: v * 0.55, decay: note === 39 ? 0.12 : 0.18 });
-        toneHit(ctx, dest, t, { type: 'triangle', freq: 200, freqEnd: 160, gain: v * 0.35, decay: 0.08 });
+        // crisp snare: body thump, mid crack and a bright rattle
+        noiseHit(ctx, dest, t, { type: 'bandpass', freq: 2000, q: 0.8, gain: v * 0.7, decay: note === 39 ? 0.12 : 0.16 });
+        noiseHit(ctx, dest, t, { type: 'highpass', freq: 5000, gain: v * 0.3, decay: 0.07 });
+        toneHit(ctx, dest, t, { type: 'triangle', freq: 230, freqEnd: 175, sweep: 0.03, gain: v * 0.45, decay: 0.07 });
       }
       break;
     case 42:

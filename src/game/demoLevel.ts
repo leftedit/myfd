@@ -4,7 +4,7 @@
 // Layout (1 cell = 1 m, y grows south):
 //   Perimeter brick wall around 100 x 120, locked main gate on the south side.
 //   Drive north from the gate to a turning circle with a fountain, car park to the east.
-//   Hotel x30..69, y30..62, two floors: reception with a double-height gallery and
+//   Hotel x30..95, y30..62, two floors (the east wing x70..94 was added later): reception with a double-height gallery and
 //   grand stairs, corridor, dining hall, the Gold Room (conference / ballroom),
 //   ladies' and gents' toilets, lounge bar; upstairs guest rooms, a suite, an office.
 //   Gardens to the east and north, a hedge maze to the west.
@@ -87,6 +87,11 @@ class LB {
   prop(f: number, x: number, y: number, model: string, rot = 0, inspect?: string) {
     this.add({ type: 'prop', floor: f, x, y, model, rot, inspect });
   }
+  /** Hang a painting in cell (x,y) on the wall to its `wall` side. */
+  paint(f: number, x: number, y: number, wall: Dir, large = false) {
+    const rot = { N: 0, E: 1, S: 2, W: 3 }[wall];
+    this.prop(f, x, y, large ? 'painting_large' : 'painting', rot);
+  }
   door(f: number, x: number, y: number, axis: 'x' | 'y', style: DoorEntity['style'], opts: Partial<DoorEntity> = {}) {
     this.clearWall(f, x, y);
     this.add<DoorEntity>({ type: 'door', floor: f, x, y, axis, style, locked: false, ...opts });
@@ -148,7 +153,7 @@ function hedgeMaze(b: LB, x0: number, y0: number, w: number, h: number, seed: nu
 }
 
 export function buildDemoLevel(): Level {
-  const W = 100, H = 124;
+  const W = 130, H = 124;
   const b = new LB(W, H, 'The Hotel — demo slice');
   const L = b.L;
   L.sky = 'dusk';
@@ -177,7 +182,7 @@ export function buildDemoLevel(): Level {
   for (const y of [82, 94, 106]) {
     for (const x of [46, 53]) {
       b.prop(0, x, y, 'lamppost');
-      b.light(0, x, y, 'lamppost', '', { color: '#ffc070', radius: 10, intensity: 1.3 });
+      b.light(0, x, y, 'lamppost', '', { color: '#ffc070', radius: 10, intensity: 1.3, flicker: (x === 46 && y === 94) || (x === 53 && y === 82) });
     }
   }
   b.add({ type: 'sound', floor: 0, x: 49, y: 116, sound: 'wind', radius: 16 });
@@ -214,28 +219,32 @@ export function buildDemoLevel(): Level {
   b.zone('The Hedge Maze', 0, 4, 8, 26, 30, mood('maze'), 'outdoor', 'garden');
 
   // ------------------------------------------------------------------ gardens (east & north)
-  b.floor(0, 70, 46, 86, 46, PAVING);
-  b.floor(0, 86, 16, 86, 60, PAVING);
-  b.floor(0, 80, 24, 92, 36, PAVING);
-  b.prop(0, 86, 30, 'statue', 0, 'A bronze plaque: "In memory of those who stayed on." No names are given.');
-  for (const [x, y] of [[82, 26], [90, 26], [82, 34], [90, 34], [84, 26], [88, 34]]) b.prop(0, x, y, 'rosebed');
-  b.prop(0, 81, 30, 'bench', 3);
-  b.prop(0, 91, 30, 'bench', 1);
-  for (let x = 32; x < 68; x += 4) b.prop(0, x, 27, 'topiary');
-  b.zone('The Rose Garden', 0, 78, 20, 94, 40, mood('garden'), 'outdoor', 'garden');
+  b.floor(0, 96, 46, 116, 46, PAVING);
+  b.floor(0, 116, 16, 116, 60, PAVING);
+  b.floor(0, 110, 24, 122, 36, PAVING);
+  b.prop(0, 116, 30, 'statue', 0, 'A bronze plaque: "In memory of those who stayed on." No names are given.');
+  for (const [x, y] of [[112, 26], [120, 26], [112, 34], [120, 34], [114, 26], [118, 34]]) b.prop(0, x, y, 'rosebed');
+  b.prop(0, 111, 30, 'bench', 3);
+  b.prop(0, 121, 30, 'bench', 1);
+  for (const [x, y, fl] of [[115, 44, true], [115, 20, false], [104, 45, true]] as [number, number, boolean][]) {
+    b.prop(0, x, y, 'lamppost');
+    b.light(0, x, y, 'lamppost', '', { color: '#ffb868', radius: 10, intensity: 1.2, flicker: fl });
+  }
+  for (let x = 32; x < 95; x += 4) b.prop(0, x, 27, 'topiary');
+  b.zone('The Rose Garden', 0, 108, 20, 124, 40, mood('garden'), 'outdoor', 'garden');
   // Scatter trees, avoiding paths, buildings and the maze
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 95; i++) {
     const x = 2 + Math.floor(r() * (W - 4)), y = 2 + Math.floor(r() * 115);
-    const inHotel = x > 26 && x < 73 && y > 24 && y < 80;
+    const inHotel = x > 26 && x < 99 && y > 24 && y < 80;
     const inMaze = x < 29 && y > 5 && y < 34;
     const inPark = x > 41 && x < 84 && y > 60;
-    const onPath = (x > 77 && x < 95 && y > 13 && y < 62) || y === 46 || (x === 15 && y < 50);
+    const onPath = (x > 107 && x < 125 && y > 13 && y < 62) || y === 46 || (x === 15 && y < 50);
     if (inHotel || inMaze || inPark || onPath) continue;
     b.prop(0, x, y, r() < 0.6 ? 'tree' : 'conifer');
   }
 
   // ------------------------------------------------------------------ hotel shell
-  const X0 = 30, Y0 = 30, X1 = 69, Y1 = 62;
+  const X0 = 30, Y0 = 30, X1 = 95, Y1 = 62;
   for (let f = 0; f < 2; f++) {
     b.rect(f, X0, Y0, X1, Y1, FACADE);
     b.floor(f, X0 + 1, Y0 + 1, X1 - 1, Y1 - 1, CARPET);
@@ -257,8 +266,8 @@ export function buildDemoLevel(): Level {
   b.hline(0, X0 + 1, X1 - 1, 44, WALLPAPER);
   b.hline(0, X0 + 1, X1 - 1, 48, PLASTER);
   b.vline(0, 49, 31, 43, WALLPAPER);
-  b.zone('Ground floor corridor', 0, 31, 45, 68, 47, mood('corridor'), 'room', 'indoor');
-  for (const x of [34, 40, 46, 52, 58, 64]) b.light(0, x, 46, 'ceiling', 'corridor', { radius: 6.5, flicker: x === 58 });
+  b.zone('Ground floor corridor', 0, 31, 45, 94, 47, mood('corridor'), 'room', 'indoor');
+  for (const x of [34, 40, 46, 52, 58, 64, 70, 76, 82, 88, 93]) b.light(0, x, 46, 'ceiling', 'corridor', { radius: 6.5, flicker: x === 58 || x === 82 });
   b.sw(0, 31, 45, 'corridor', 'N');
   b.add({ type: 'sound', floor: 0, x: 58, y: 46, sound: 'hum', radius: 6 });
   // Side doors out to the grounds
@@ -292,13 +301,27 @@ export function buildDemoLevel(): Level {
   b.note(0, 52, 50, 'Guest register',
     'THE ASHGROVE HOTEL — GUEST REGISTER\n\n29 Oct 1977   Mr & Mrs Harding    Room 12\n29 Oct 1977   Dr. P. Lowell       Room 21\n30 Oct 1977   Miss E. Crane       Room 23\n30 Oct 1977   The Fenwick Society (conference, Gold Room)\n31 Oct 1977   \n31 Oct 1977   \n31 Oct 1977   \n\nThe last three lines have been signed, but the ink has run until nothing can be read.',
     'typed', 1.13);
-  b.item(0, 52, 49, 'key_gold', 'Gold Room key', 'A heavy brass key on a red leather fob stamped "GOLD ROOM".', 'key', 0);
+  b.item(0, 54, 49, 'key_gold', 'Gold Room key', 'A heavy brass key on a red leather fob stamped "GOLD ROOM".', 'key', 0);
   b.light(0, 47, 56, 'chandelier', 'lobby', { radius: 13, intensity: 1.2 });
   b.light(0, 53, 56, 'chandelier', 'lobby', { radius: 13, intensity: 1.2 });
   b.light(0, 51, 50, 'hidden', 'lobby', { radius: 5, intensity: 0.8 });
   b.light(0, 42, 60, 'lamp', 'lobby', { radius: 5, intensity: 0.9 });
   b.sw(0, 48, 61, 'lobby', 'S');
+  // Detail: rugs, luggage, coffee table, umbrella stand, and four big paintings
+  b.prop(0, 40, 58, 'rug', 0);
+  b.prop(0, 49, 53, 'rug', 0);
+  b.prop(0, 56, 50, 'luggage_trolley', 0);
+  b.prop(0, 57, 59, 'coffee_table', 1);
+  b.prop(0, 47, 61, 'umbrella_stand');
+  b.prop(0, 44, 49, 'plant');
+  b.paint(0, 40, 52, 'W', true);
+  b.paint(0, 40, 56, 'W', true);
+  b.paint(0, 59, 52, 'E', true);
+  b.paint(0, 59, 57, 'E', true);
   b.zone('Reception', 0, 40, 49, 59, 61, midi('lobby.mid'), 'hall', 'indoor');
+  b.add({ type: 'npc', floor: 0, x: 43, y: 56, npcId: 'biscuit', facing: 'E' });
+  // Bobby the receptionist: his post is behind the desk, facing the guests
+  b.add({ type: 'npc', floor: 0, x: 52, y: 49, npcId: 'bobby', facing: 'S' });
 
   // Toilets: x31..37, y49..61, double wall so each side gets its own finish
   b.floor(0, 31, 49, 37, 61, FLOORTILE);
@@ -317,7 +340,7 @@ export function buildDemoLevel(): Level {
   b.sw(0, 37, 51, 'ladies', 'E');
   b.add({ type: 'sound', floor: 0, x: 35, y: 54, sound: 'drip', radius: 7 });
   b.note(0, 36, 54, 'Lipstick on the mirror', 'DON\'T GO UPSTAIRS', 'hand', 0.9);
-  b.zone('Ladies', 0, 31, 49, 37, 54, mood('toilets'), 'tiled', 'indoor');
+  b.zone('Ladies', 0, 31, 49, 37, 54, midi('rap.mid'), 'tiled', 'indoor');
   // Gents (south half)
   for (const x of [31, 32, 33]) b.prop(0, x, 56, 'cubicle');
   for (const x of [32, 33, 34, 35]) b.prop(0, x, 61, 'urinal', 2);
@@ -325,7 +348,7 @@ export function buildDemoLevel(): Level {
   b.light(0, 34, 58, 'ceiling', 'gents', { color: '#e8f0ff', radius: 6, on: false });
   b.sw(0, 37, 57, 'gents', 'E');
   b.add({ type: 'sound', floor: 0, x: 33, y: 60, sound: 'drip', radius: 6 });
-  b.zone('Gentlemen', 0, 31, 56, 37, 61, mood('toilets'), 'tiled', 'indoor');
+  b.zone('Gentlemen', 0, 31, 56, 37, 61, midi('rap.mid'), 'tiled', 'indoor');
 
   // Lounge bar: x61..68, y49..61
   b.door(0, 60, 55, 'y', 'panel');
@@ -342,6 +365,9 @@ export function buildDemoLevel(): Level {
   b.light(0, 67, 60, 'lamp', 'bar', { radius: 6, color: '#ffb070' });
   b.light(0, 63, 55, 'hidden', 'bar', { radius: 5, color: '#ff9a60', intensity: 0.6 });
   b.sw(0, 61, 56, 'bar', 'W');
+  b.prop(0, 62, 61, 'fireplace', 2);
+  b.paint(0, 68, 57, 'E');
+  b.paint(0, 66, 49, 'N');
   b.add({ type: 'sound', floor: 0, x: 66, y: 50, sound: 'radio', radius: 8 });
   b.zone('The Lounge Bar', 0, 61, 49, 68, 61, { kind: 'silence' }, 'room', 'indoor');
 
@@ -363,6 +389,7 @@ export function buildDemoLevel(): Level {
   b.light(0, 36, 37, 'chandelier', 'dining', { radius: 10, on: false });
   b.light(0, 44, 37, 'chandelier', 'dining', { radius: 10, on: false });
   b.sw(0, 41, 43, 'dining', 'S');
+  for (const x of [34, 40, 46]) b.paint(0, x, 31, 'N');
   b.zone('Dining Hall', 0, 31, 31, 48, 43, mood('dining'), 'hall', 'indoor');
 
   // The Gold Room (conference / ballroom): x50..68, y31..43, double height, locked
@@ -380,6 +407,10 @@ export function buildDemoLevel(): Level {
   b.light(0, 54, 37, 'chandelier', 'gold', { radius: 14, intensity: 1.3, color: '#ffe0a0' });
   b.light(0, 64, 37, 'chandelier', 'gold', { radius: 14, intensity: 1.3, color: '#ffe0a0' });
   b.light(0, 59, 33, 'hidden', 'gold', { radius: 7, intensity: 0.7 });
+  b.paint(0, 50, 35, 'W', true);
+  b.paint(0, 68, 35, 'E', true);
+  b.paint(0, 50, 40, 'W');
+  b.paint(0, 68, 40, 'E');
   b.zone('The Gold Room', 0, 50, 31, 68, 43, midi('ballroom.mid'), 'hall', 'indoor');
 
   // ---------------- first floor
@@ -398,8 +429,9 @@ export function buildDemoLevel(): Level {
   b.hline(1, 31, 39, 48, PLASTER);
   b.hline(1, 60, 68, 48, PLASTER);
   b.zone('First floor', 1, 31, 45, 68, 47, mood('corridor'), 'room', 'indoor');
+  b.zone('East wing, first floor', 1, 69, 45, 94, 47, mood('corridor'), 'room', 'indoor');
   b.zone('The Gallery', 1, 40, 48, 59, 51, mood('lobby'), 'hall', 'indoor');
-  for (const x of [34, 40, 46, 52, 58, 64]) b.light(1, x, 46, 'ceiling', 'f1', { radius: 6.5, intensity: 0.9, flicker: x === 40 });
+  for (const x of [34, 40, 46, 52, 58, 64, 70, 76, 82, 88, 93]) b.light(1, x, 46, 'ceiling', 'f1', { radius: 6.5, intensity: 0.9, flicker: x === 40 || x === 88 });
   b.light(1, 42, 50, 'wall', 'f1', { radius: 5 });
   b.light(1, 57, 50, 'wall', 'f1', { radius: 5 });
 
@@ -416,6 +448,7 @@ export function buildDemoLevel(): Level {
     b.prop(1, x1, 40, 'armchair', 1);
     b.light(1, x0 + 2, 32, 'lamp', `room${num}`, { radius: 6, on: num === '23' });
     b.sw(1, dx + 1, 43, `room${num}`, 'S');
+    b.paint(1, x0 + 3, 31, 'N');
     b.zone(`Room ${num}`, 1, x0, 31, x1, 43, mood('night'), 'small', 'indoor');
   }
   b.note(1, 46, 36, 'Diary page',
@@ -440,10 +473,130 @@ export function buildDemoLevel(): Level {
   b.light(1, 33, 60, 'ceiling', 'suitebath', { radius: 4, color: '#e8f0ff', flicker: true });
   b.add({ type: 'sound', floor: 1, x: 33, y: 60, sound: 'drip', radius: 5 });
   b.zone('The Garden Suite', 1, 31, 49, 38, 61, mood('night'), 'small', 'indoor');
-  b.zone('En-suite', 1, 31, 59, 34, 61, mood('toilets'), 'tiled', 'indoor');
+  b.zone('En-suite', 1, 31, 59, 34, 61, midi('rap.mid'), 'tiled', 'indoor');
 
   // Manager's office: locked, no key in this demo
   b.door(1, 64, 48, 'x', 'metal', { locked: true, message: 'MANAGER — PRIVATE. The lock is new; there are fresh scratches around the keyhole.' });
+
+  // ---------------- east wing (x70..94)
+  for (let f = 0; f < 2; f++) {
+    b.vline(f, 69, 31, 43, PLASTER);
+    b.vline(f, 69, 49, 61, PLASTER);
+  }
+  b.hline(1, 69, 94, 48, PLASTER);
+
+  // Ground floor: billiard room and library (north), conveniences and staff room (south)
+  b.vline(0, 82, 31, 43, PANEL);
+  b.floor(0, 70, 31, 94, 43, PARQUET);
+  b.door(0, 75, 44, 'x', 'wood');
+  b.door(0, 88, 44, 'x', 'wood');
+  b.prop(0, 75, 36, 'billiards');
+  b.prop(0, 70, 31, 'bookshelf');
+  b.prop(0, 81, 31, 'armchair', 0);
+  b.prop(0, 71, 42, 'armchair', 2);
+  b.prop(0, 77, 30 + 1, 'clock');
+  b.paint(0, 73, 31, 'N');
+  b.paint(0, 70, 38, 'W');
+  b.paint(0, 81, 38, 'E');
+  b.light(0, 76, 37, 'chandelier', 'billiards', { radius: 9, color: '#ffe0a0' });
+  b.sw(0, 76, 43, 'billiards', 'S');
+  b.zone('The Billiard Room', 0, 70, 31, 81, 43, mood('lobby'), 'room', 'indoor');
+  b.note(0, 76, 37, 'Scorecard', 'BILLIARDS — 31st October\n\nMr Harding ...... 112\nDr Lowell ....... 98\nThe Manager ..... 0\n\n"The Manager did not take his shot. He said he heard the music stop."', 'card', 0.86);
+
+  for (let x = 84; x <= 94; x += 2) for (const y of [31, 36]) b.prop(0, x, y, 'bookshelf');
+  b.prop(0, 94, 39, 'fireplace', 1);
+  b.prop(0, 91, 38, 'armchair', 3);
+  b.prop(0, 91, 41, 'armchair', 3);
+  b.prop(0, 89, 38, 'rug', 0);
+  b.light(0, 84, 41, 'lamp', 'library', { radius: 6, color: '#ffc080' });
+  b.light(0, 92, 41, 'lamp', 'library', { radius: 6, color: '#ffc080' });
+  b.sw(0, 89, 43, 'library', 'S');
+  b.paint(0, 83, 34, 'W');
+  b.paint(0, 94, 33, 'E');
+  b.item(0, 88, 39, 'book_pigeons', 'A Field Guide to Pigeons', 'Heavily annotated in pencil. Almost every page says "WATCH THIS ONE". Signed: W.', 'book', 0);
+  b.zone('The Library', 0, 83, 31, 94, 43, mood('night'), 'room', 'indoor');
+
+  // The Grand Conveniences: ten cubicles, urinals and a long row of basins
+  b.vline(0, 82, 49, 61, WALLTILE);
+  b.floor(0, 70, 49, 81, 61, FLOORTILE);
+  b.ceil(0, 70, 49, 81, 61, C_TILE);
+  b.door(0, 75, 48, 'x', 'panel');
+  for (let x = 70; x <= 81; x++) if (x !== 75) b.prop(0, x, 49, 'cubicle');
+  for (let x = 71; x <= 80; x += 1) b.prop(0, x, 61, x < 76 ? 'urinal' : 'sink', 2);
+  b.prop(0, 70, 56, 'sink', 3);
+  b.prop(0, 70, 58, 'sink', 3);
+  b.light(0, 73, 55, 'ceiling', 'conv', { color: '#e8f0ff', radius: 7, flicker: true });
+  b.light(0, 79, 55, 'ceiling', 'conv', { color: '#e8f0ff', radius: 7 });
+  b.sw(0, 70, 53, 'conv', 'W');
+  b.add({ type: 'sound', floor: 0, x: 77, y: 58, sound: 'drip', radius: 7 });
+  b.note(0, 78, 61, 'Cleaning rota', 'TOILETS — ALL FLOORS\n\nMon  Barrymore\nTue  Barrymore\nWed  Barrymore\nThu  Barrymore\nFri  Barrymore\nSat  Barrymore\nSun  Barrymore (CD-ROM club 9pm, boiler room)', 'typed', 0.92);
+  b.zone('The Grand Conveniences', 0, 70, 49, 81, 61, midi('rap.mid'), 'tiled', 'indoor');
+
+  b.floor(0, 83, 49, 94, 61, FLOORTILE);
+  b.door(0, 88, 48, 'x', 'panel');
+  b.prop(0, 87, 54, 'table_long', 1);
+  for (const x of [87, 88, 89]) {
+    b.prop(0, x, 53, 'chair', 0);
+    b.prop(0, x, 55, 'chair', 2);
+  }
+  b.prop(0, 92, 60, 'sofa', 2);
+  b.prop(0, 83, 61, 'wardrobe', 2);
+  b.light(0, 88, 55, 'ceiling', 'staff', { radius: 7, intensity: 0.9 });
+  b.sw(0, 89, 49, 'staff', 'N');
+  b.note(0, 88, 54, 'Note on the staff table', 'Whoever keeps borrowing my Windows 95 disc: I know it was you, Bobby. I have the box. I have the MANUAL.\n\nPut it back in the boiler room by Friday or there will be consequences.\n\n— Barrymore', 'hand', 0.78);
+  b.paint(0, 93, 49, 'N');
+  b.zone('Staff Room', 0, 83, 49, 94, 61, mood('corridor'), 'room', 'indoor');
+
+  // First floor: eight more guest rooms, each with its own en-suite
+  const eastRooms: [number, number][] = [[70, 74], [76, 80], [82, 86], [88, 94]];
+  eastRooms.forEach(([x0, x1], i) => {
+    if (i < 3) b.vline(1, x1 + 1, 31, 43, WALLPAPER);
+    if (i < 3) b.vline(1, x1 + 1, 49, 61, WALLPAPER);
+    for (const north of [true, false]) {
+      const num = String(north ? 24 + i : 28 + i);
+      const [ya, yb] = north ? [31, 43] : [49, 61];
+      const dy = north ? 44 : 48;
+      const dx = x0 + 2;
+      b.door(1, dx, dy, 'x', 'panel', num === '29' ? { locked: true, message: `Room ${num}. Someone inside is snoring loudly.` } : {});
+      // en-suite in the outer corner: wall line, door, toilet, basin, bath
+      const by = north ? 34 : 58; // bathroom inner wall row
+      const wx = x1 - 2;
+      b.hline(1, wx, x1, by, WALLTILE);
+      b.vline(1, wx, north ? 31 : 58, north ? 34 : 61, WALLTILE);
+      const bathY0 = north ? 31 : 59, bathY1 = north ? 33 : 61;
+      b.floor(1, wx + 1, bathY0, x1, bathY1, FLOORTILE);
+      b.ceil(1, wx + 1, bathY0, x1, bathY1, C_TILE);
+      b.door(1, wx, north ? 33 : 59, 'y', 'panel');
+      b.prop(1, wx + 1, north ? 31 : 61, 'toilet', north ? 0 : 2);
+      b.prop(1, x1, north ? 31 : 61, 'sink', north ? 0 : 2);
+      b.prop(1, x1, north ? 32 : 59, 'bath', 0);
+      b.light(1, wx + 1, north ? 32 : 60, 'ceiling', `bath${num}`, { color: '#e8f0ff', radius: 3.5, intensity: 0.9, flicker: num === '26' });
+      b.zone(`En-suite ${num}`, 1, wx + 1, bathY0, x1, bathY1, midi('rap.mid'), 'tiled', 'indoor');
+      // bedroom
+      b.prop(1, x0, north ? 31 : 60, 'bed', north ? 0 : 2);
+      b.prop(1, x0, north ? 42 : 50, 'wardrobe', north ? 2 : 0);
+      b.prop(1, x0 + 1, north ? 39 : 54, 'armchair', north ? 0 : 2);
+      b.paint(1, x0, north ? 31 : 61, north ? 'N' : 'S');
+      b.paint(1, x1, north ? 40 : 53, 'E');
+      b.light(1, x0 + 2, north ? 33 : 59, 'lamp', `room${num}`, { radius: 6, on: (i + (north ? 0 : 1)) % 2 === 0 });
+      b.sw(1, dx + 1, north ? 43 : 49, `room${num}`, north ? 'S' : 'N');
+      b.zone(`Room ${num}`, 1, x0, ya, x1, yb, mood('night'), 'small', 'indoor');
+    }
+  });
+  b.note(1, 84, 41, 'Letter on the pillow', 'Dear Guest,\n\nWelcome to Room 26. Your room has a toilet.\nBobby is very proud of this.\n\nPlease do not feed the pigeons. Please do not mention pigeons to the groundsman.\n\n— The Management', 'typed', 0);
+
+  // Paintings along the corridors
+  for (const x of [36, 44, 54, 64, 72, 80, 92]) b.paint(0, x, 45, 'N');
+  for (const x of [34, 43, 56, 66, 79, 92]) b.paint(0, x, 47, 'S');
+  for (const x of [36, 42, 52, 58, 64, 75, 81, 87, 93]) b.paint(1, x, 45, 'N');
+  for (const x of [32, 37, 62, 67, 75, 81, 87, 93]) b.paint(1, x, 47, 'S');
+
+  // People about the place
+  b.add({ type: 'npc', floor: 1, x: 80, y: 46, npcId: 'barrymore', facing: 'W' });
+  b.add({ type: 'npc', floor: 0, x: 36, y: 72, npcId: 'wilbur', facing: 'E' });
+  b.add({ type: 'npc', floor: 0, x: 70, y: 70, npcId: 'child_a', facing: 'S' });
+  b.add({ type: 'npc', floor: 0, x: 96, y: 76, npcId: 'child_b', facing: 'W' });
+  b.add({ type: 'npc', floor: 0, x: 38, y: 92, npcId: 'child_c', facing: 'N' });
 
   b.zone('The Ashgrove Hotel', -1, X0, Y0, X1, Y1, mood('corridor'), 'room', 'indoor');
   b.zone('Front drive', 0, 40, 63, 59, 110, mood('garden'), 'outdoor', 'wind');

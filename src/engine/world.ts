@@ -34,6 +34,14 @@ export class World {
     this.stairs = level.entities.filter((e): e is StairsEntity => e.type === 'stairs');
   }
 
+  /** Moving colliders (characters). Checked every query; keep this list short. */
+  readonly dynamic: Box[] = [];
+
+  /** Static boxes overlapping a cell. */
+  boxesAt(cx: number, cz: number): Box[] {
+    return this.boxGrid.get(cz * 100000 + cx) ?? [];
+  }
+
   addBox(b: Box): Box {
     this.boxes.push(b);
     for (let y = Math.floor(b.minZ); y <= Math.floor(b.maxZ); y++)
@@ -112,6 +120,10 @@ export class World {
             if (x + r > b.minX && x - r < b.maxX && z + r > b.minZ && z - r < b.maxZ && y1 > b.minY && y0 < b.maxY) return true;
           }
       }
+    for (const b of this.dynamic) {
+      if (!b.enabled) continue;
+      if (x + r > b.minX && x - r < b.maxX && z + r > b.minZ && z - r < b.maxZ && y1 > b.minY && y0 < b.maxY) return true;
+    }
     // Surfaces too high to step onto (e.g. the side of a staircase)
     const pts = [[x - r, z - r], [x + r, z - r], [x - r, z + r], [x + r, z + r]];
     for (const [px, pz] of pts)

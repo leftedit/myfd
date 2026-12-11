@@ -555,6 +555,196 @@ function wrapEdges(g: CanvasRenderingContext2D) {
   g.globalAlpha = 1;
 }
 
+// ---------- paintings ------------------------------------------------------------
+// Ten procedural oil paintings ('painting0'..'painting9'), drawn edge to edge
+// (frames are modelled). Brushy texture comes from grain + dabs.
+
+function dabs(g: CanvasRenderingContext2D, s: number, n: number, x0: number, y0: number, w: number, h: number, cols: string[], size = 6) {
+  const r = rng(s);
+  for (let i = 0; i < n; i++) {
+    g.fillStyle = cols[Math.floor(r() * cols.length)];
+    g.globalAlpha = 0.25 + r() * 0.4;
+    g.beginPath();
+    g.ellipse(x0 + r() * w, y0 + r() * h, size * (0.5 + r()), size * (0.3 + r() * 0.5), r() * Math.PI, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.globalAlpha = 1;
+}
+
+function vgrad(g: CanvasRenderingContext2D, y0: number, y1: number, stops: string[]) {
+  const gr = g.createLinearGradient(0, y0, 0, y1);
+  stops.forEach((c, i) => gr.addColorStop(i / (stops.length - 1), c));
+  g.fillStyle = gr;
+  g.fillRect(0, y0, SIZE, y1 - y0);
+}
+
+function varnish(g: CanvasRenderingContext2D, s: number) {
+  // yellowed varnish + dark vignette, like an old oil painting
+  const gr = g.createRadialGradient(128, 118, 40, 128, 128, 190);
+  gr.addColorStop(0, 'rgba(255,220,140,0.05)');
+  gr.addColorStop(1, 'rgba(30,15,0,0.55)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, SIZE, SIZE);
+  grain(g, 0.22, s, 64);
+}
+
+function portrait(g: CanvasRenderingContext2D, s: number, o: { bg: string; coat: string; skin: string; hair: string; moustache?: boolean; woman?: boolean }) {
+  vgrad(g, 0, SIZE, [o.bg, '#0c0806']);
+  dabs(g, s, 60, 0, 0, SIZE, SIZE, [o.bg, '#1a120a'], 18);
+  // shoulders
+  g.fillStyle = o.coat;
+  g.beginPath();
+  g.moveTo(30, 256); g.quadraticCurveTo(50, 170, 128, 165); g.quadraticCurveTo(206, 170, 226, 256); g.fill();
+  g.fillStyle = '#e8e0d0';
+  g.beginPath(); g.moveTo(108, 175); g.lineTo(128, 215); g.lineTo(148, 175); g.fill();
+  // neck + head
+  g.fillStyle = o.skin;
+  g.fillRect(114, 140, 28, 34);
+  g.beginPath(); g.ellipse(128, 112, 34, 44, 0, 0, Math.PI * 2); g.fill();
+  // hair
+  g.fillStyle = o.hair;
+  g.beginPath();
+  if (o.woman) { g.ellipse(128, 100, 42, 48, 0, Math.PI, Math.PI * 2); g.fill(); g.fillRect(86, 96, 14, 70); g.fillRect(156, 96, 14, 70); }
+  else { g.ellipse(128, 84, 35, 20, 0, Math.PI, Math.PI * 2); g.fill(); }
+  // face
+  g.fillStyle = '#20140c';
+  g.fillRect(112, 106, 9, 4); g.fillRect(135, 106, 9, 4);
+  g.fillStyle = 'rgba(80,30,20,0.6)';
+  g.fillRect(120, 136, 16, 3);
+  if (o.moustache) { g.fillStyle = o.hair; g.fillRect(112, 128, 32, 6); }
+  g.fillStyle = 'rgba(255,230,200,0.25)';
+  g.beginPath(); g.ellipse(116, 104, 10, 22, 0, 0, Math.PI * 2); g.fill();
+}
+
+Object.assign(GENERATORS, {
+  // 0: Portrait of the founder
+  painting0(g: CanvasRenderingContext2D, s: number) {
+    portrait(g, s, { bg: '#3a2a18', coat: '#1a1a1e', skin: '#d8a888', hair: '#3a3a38', moustache: true });
+    varnish(g, s);
+  },
+  // 1: Lady in green
+  painting1(g: CanvasRenderingContext2D, s: number) {
+    portrait(g, s, { bg: '#2a3a2a', coat: '#2a5a3a', skin: '#ecc8a8', hair: '#6a3a18', woman: true });
+    g.fillStyle = '#e8e0f0';
+    for (let i = 0; i < 7; i++) { g.beginPath(); g.arc(108 + i * 7, 178 + Math.sin(i / 6 * Math.PI) * 10, 3, 0, 7); g.fill(); }
+    varnish(g, s);
+  },
+  // 2: Landscape with hills
+  painting2(g: CanvasRenderingContext2D, s: number) {
+    vgrad(g, 0, 150, ['#6a8ab0', '#d8c8a0']);
+    dabs(g, s, 40, 0, 10, SIZE, 90, ['#ffffff', '#c8d0d8'], 16);
+    g.fillStyle = '#4a6a3a';
+    g.beginPath(); g.moveTo(0, 150); g.quadraticCurveTo(80, 100, 160, 140); g.quadraticCurveTo(210, 120, 256, 135); g.lineTo(256, 256); g.lineTo(0, 256); g.fill();
+    g.fillStyle = '#6a7a3a';
+    g.beginPath(); g.moveTo(0, 190); g.quadraticCurveTo(120, 150, 256, 200); g.lineTo(256, 256); g.lineTo(0, 256); g.fill();
+    dabs(g, s + 1, 80, 0, 140, SIZE, 116, ['#3a5a2a', '#7a8a4a', '#2a3a1a'], 8);
+    for (const [x, y] of [[40, 160], [190, 150], [215, 158]]) {
+      g.fillStyle = '#3a2a1a'; g.fillRect(x - 2, y, 4, 22);
+      g.fillStyle = '#2a4a22'; g.beginPath(); g.arc(x, y - 4, 13, 0, 7); g.fill();
+    }
+    varnish(g, s);
+  },
+  // 3: Stormy seascape with a ship
+  painting3(g: CanvasRenderingContext2D, s: number) {
+    vgrad(g, 0, 140, ['#2a3038', '#8a8070']);
+    dabs(g, s, 70, 0, 0, SIZE, 130, ['#4a4a50', '#a09880', '#202428'], 20);
+    vgrad(g, 140, 256, ['#3a5058', '#102028']);
+    dabs(g, s + 2, 120, 0, 140, SIZE, 116, ['#e0e8e8', '#2a4048', '#5a7078'], 7);
+    g.fillStyle = '#2a1a10';
+    g.beginPath(); g.moveTo(90, 150); g.lineTo(170, 150); g.lineTo(158, 166); g.lineTo(100, 166); g.fill();
+    g.fillRect(128, 80, 3, 72);
+    g.fillStyle = '#d8d0b8';
+    g.beginPath(); g.moveTo(131, 84); g.lineTo(160, 140); g.lineTo(131, 140); g.fill();
+    g.beginPath(); g.moveTo(127, 90); g.lineTo(104, 140); g.lineTo(127, 140); g.fill();
+    varnish(g, s);
+  },
+  // 4: The Ashgrove Hotel itself
+  painting4(g: CanvasRenderingContext2D, s: number) {
+    vgrad(g, 0, 160, ['#3a3050', '#c08060']);
+    g.fillStyle = '#4a6a3a'; g.fillRect(0, 170, SIZE, 86);
+    dabs(g, s, 60, 0, 170, SIZE, 86, ['#3a5a2a', '#5a7a3a'], 8);
+    g.fillStyle = '#8a7a68'; g.fillRect(40, 90, 176, 84);
+    g.fillStyle = '#5a3a30'; g.beginPath(); g.moveTo(32, 92); g.lineTo(128, 60); g.lineTo(224, 92); g.fill();
+    for (let r = 0; r < 2; r++) for (let c = 0; c < 8; c++) {
+      g.fillStyle = (r + c) % 5 === 3 ? '#f0c060' : '#202830';
+      g.fillRect(52 + c * 20, 104 + r * 34, 10, 18);
+    }
+    g.fillStyle = '#2a1a10'; g.fillRect(120, 150, 16, 24);
+    g.fillStyle = '#c0a888'; g.fillRect(122, 174, 12, 82);
+    varnish(g, s);
+  },
+  // 5: The hedge maze from above
+  painting5(g: CanvasRenderingContext2D, s: number) {
+    fill(g, '#b8a878');
+    const r = rng(s), n = 11, cs = SIZE / n;
+    g.fillStyle = '#2a4a22';
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const edge = x === 0 || y === 0 || x === n - 1 || y === n - 1;
+      const pillar = x % 2 === 0 && y % 2 === 0;
+      if ((edge && !(x === 5 && y === n - 1)) || pillar || ((x % 2 === 0) !== (y % 2 === 0) && r() < 0.55))
+        g.fillRect(x * cs + 1, y * cs + 1, cs - 2, cs - 2);
+    }
+    g.fillStyle = '#d8d0c0'; g.beginPath(); g.arc(128, 128, 8, 0, 7); g.fill();
+    dabs(g, s, 100, 0, 0, SIZE, SIZE, ['#3a5a2a', '#1a3a1a'], 4);
+    varnish(g, s);
+  },
+  // 6: Still life with fruit
+  painting6(g: CanvasRenderingContext2D, s: number) {
+    vgrad(g, 0, 170, ['#2a1a10', '#4a3018']);
+    g.fillStyle = '#6a3a1a'; g.fillRect(0, 170, SIZE, 86);
+    g.fillStyle = '#c8c0b0'; g.beginPath(); g.ellipse(128, 176, 70, 16, 0, 0, 7); g.fill();
+    const fruit: [number, number, number, string][] = [[100, 158, 20, '#b02020'], [140, 152, 24, '#d0a020'], [168, 164, 16, '#6a1a40'], [120, 140, 17, '#5a8a2a'], [150, 132, 14, '#d06a1a']];
+    for (const [x, y, rr, c] of fruit) {
+      g.fillStyle = c; g.beginPath(); g.arc(x, y, rr, 0, 7); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.3)'; g.beginPath(); g.arc(x - rr / 3, y - rr / 3, rr / 4, 0, 7); g.fill();
+    }
+    dabs(g, s, 40, 0, 0, SIZE, 160, ['#3a2410', '#1a1008'], 18);
+    varnish(g, s);
+  },
+  // 7: 1970s abstract (orange and brown circles)
+  painting7(g: CanvasRenderingContext2D, s: number) {
+    fill(g, '#e8dcc0');
+    const cols = ['#d86a1a', '#8a4a1a', '#e8a830', '#5a3a1a', '#b84a20'];
+    for (let i = 0; i < 6; i++) {
+      const x = 40 + (i % 3) * 88, y = 70 + Math.floor(i / 3) * 116;
+      for (let k = 4; k > 0; k--) {
+        g.fillStyle = cols[(i + k) % cols.length];
+        g.beginPath(); g.arc(x, y, k * 11, 0, 7); g.fill();
+      }
+    }
+    g.fillStyle = '#5a3a1a'; g.fillRect(0, 124, SIZE, 8);
+    grain(g, 0.1, s, 64);
+  },
+  // 8: Stag in the glen
+  painting8(g: CanvasRenderingContext2D, s: number) {
+    vgrad(g, 0, 140, ['#8a98a8', '#e0c898']);
+    g.fillStyle = '#5a6a78'; g.beginPath(); g.moveTo(0, 130); g.lineTo(70, 60); g.lineTo(140, 125); g.lineTo(200, 80); g.lineTo(256, 130); g.fill();
+    g.fillStyle = '#6a5a3a'; g.fillRect(0, 130, SIZE, 126);
+    dabs(g, s, 90, 0, 130, SIZE, 126, ['#8a6a3a', '#4a3a22', '#9a8a5a'], 9);
+    g.fillStyle = '#4a2a14';
+    g.fillRect(100, 150, 60, 26);
+    for (const x of [104, 116, 144, 154]) g.fillRect(x, 174, 5, 32);
+    g.fillRect(150, 124, 10, 30); g.fillRect(150, 118, 22, 14);
+    g.strokeStyle = '#3a2210'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(154, 118); g.lineTo(144, 92); g.moveTo(147, 100); g.lineTo(136, 98); g.moveTo(162, 118); g.lineTo(172, 92); g.moveTo(169, 100); g.lineTo(182, 96); g.stroke();
+    varnish(g, s);
+  },
+  // 9: A distinguished pigeon (Wilbur would not approve)
+  painting9(g: CanvasRenderingContext2D, s: number) {
+    vgrad(g, 0, SIZE, ['#5a4a3a', '#1a120a']);
+    g.fillStyle = '#7a7a84'; g.beginPath(); g.ellipse(128, 160, 62, 48, -0.2, 0, 7); g.fill();
+    g.fillStyle = '#5a5a66'; g.beginPath(); g.ellipse(150, 168, 50, 28, -0.3, 0, 7); g.fill();
+    g.fillStyle = '#6a8a7a'; g.beginPath(); g.ellipse(100, 120, 26, 30, 0, 0, 7); g.fill();
+    g.fillStyle = '#8a8a94'; g.beginPath(); g.arc(96, 86, 24, 0, 7); g.fill();
+    g.fillStyle = '#e8a020'; g.beginPath(); g.arc(88, 82, 5, 0, 7); g.fill();
+    g.fillStyle = '#000'; g.beginPath(); g.arc(88, 82, 2, 0, 7); g.fill();
+    g.fillStyle = '#d0c0b0'; g.beginPath(); g.moveTo(74, 90); g.lineTo(60, 96); g.lineTo(74, 96); g.fill();
+    g.fillStyle = '#c05050'; g.fillRect(108, 205, 4, 22); g.fillRect(140, 205, 4, 22);
+    g.fillStyle = '#1a1a1a'; g.fillRect(70, 52, 52, 8); g.fillRect(80, 24, 32, 30); // top hat
+    varnish(g, s);
+  },
+});
+
 // ---------- registry -------------------------------------------------------------
 
 /** Metres covered by one texture repeat. 'cell' = mapped 0..1 per cell face (windows). */

@@ -5,7 +5,7 @@ import type { SoundEntity } from '../shared/level';
 import type { FootSurface } from '../shared/materials';
 import { chance, cleanup, filter, gain, mtof, noise, noiseHit, pick, ri, rnd, toneHit } from './util';
 
-export type SfxName =
+export type BaseSfxName =
   | 'door_open' | 'door_close' | 'door_locked' | 'unlock' | 'switch'
   | 'paper' | 'pickup' | 'inventory' | 'gate_rattle' | 'bell';
 
@@ -42,72 +42,72 @@ export function creak(ctx: BaseAudioContext, dest: AudioNode, t: number, dur: nu
 }
 
 /** Inharmonic metallic ring (sum of decaying sines). */
-function metal(ctx: BaseAudioContext, dest: AudioNode, t: number, base: number, ratios: number[], level: number, decay: number): void {
+export function metal(ctx: BaseAudioContext, dest: AudioNode, t: number, base: number, ratios: number[], level: number, decay: number): void {
   ratios.forEach((r, i) => toneHit(ctx, dest, t, { freq: base * r, gain: level / (1 + i * 0.6), decay: decay / (1 + i * 0.35) }));
 }
 
 /** A small click: high transient plus a tiny body. */
-function click(ctx: BaseAudioContext, dest: AudioNode, t: number, freq: number, level: number): void {
+export function click(ctx: BaseAudioContext, dest: AudioNode, t: number, freq: number, level: number): void {
   noiseHit(ctx, dest, t, { type: 'highpass', freq: freq * 2, gain: level, decay: 0.008 });
   noiseHit(ctx, dest, t, { type: 'bandpass', freq, q: 3, gain: level * 0.7, decay: 0.025 });
 }
 
 // ---------------------------------------------------------------- footsteps
 
+/** Overall footstep level relative to other sfx (kept deliberately light). */
+const FOOT_LEVEL = 0.45;
+/** Per-surface trims so soft and hard surfaces end up at similar loudness. */
+const SURFACE_TRIM: Record<FootSurface, number> = { carpet: 3, hard: 1.3, tile: 1.15, wood: 3, grass: 1, gravel: 3, tarmac: 3 };
+
+/** Light, short "pitter-patter" steps: mostly high-frequency taps, very little thud. */
 export function footstep(ctx: BaseAudioContext, dest: AudioNode, surface: FootSurface, running: boolean): void {
   const t = ctx.currentTime + 0.005;
-  const p = rnd(0.9, 1.1) * (running ? 1.06 : 1);
-  const v = rnd(0.6, 0.8) * (running ? 1.35 : 1); // footsteps sit a little under other sfx
-  const d = running ? 0.8 : 1; // runs are snappier
+  const p = rnd(0.92, 1.12) * (running ? 1.08 : 1);
+  const v = rnd(0.7, 1) * (running ? 1.25 : 1) * FOOT_LEVEL * SURFACE_TRIM[surface];
+  const d = running ? 0.75 : 1; // runs are snappier
   switch (surface) {
-    case 'carpet':
-      noiseHit(ctx, dest, t, { kind: 'brown', type: 'lowpass', freq: 380 * p, gain: 0.55 * v, attack: 0.008, decay: 0.1 * d });
-      toneHit(ctx, dest, t, { freq: 85 * p, freqEnd: 55, gain: 0.22 * v, decay: 0.08 });
-      noiseHit(ctx, dest, t + 0.01, { type: 'bandpass', freq: 1500 * p, gain: 0.03 * v, attack: 0.015, decay: 0.06 });
+    case 'carpet': // soft pat
+      noiseHit(ctx, dest, t, { type: 'lowpass', freq: 900 * p, gain: 0.45 * v, attack: 0.004, decay: 0.045 * d });
+      noiseHit(ctx, dest, t, { type: 'bandpass', freq: 2200 * p, q: 1, gain: 0.05 * v, attack: 0.006, decay: 0.03 });
       break;
     case 'hard': {
-      // heel + bright click, with a slight discrete echo off the hard surfaces
-      const echo = (dt: number, g: number) => {
-        noiseHit(ctx, dest, t + dt, { type: 'highpass', freq: 2400 * p, gain: 0.3 * v * g, decay: 0.025 });
-        noiseHit(ctx, dest, t + dt, { type: 'bandpass', freq: 3200 * p, q: 6, gain: 0.25 * v * g, decay: 0.07 });
+      // crisp tap with a faint echo off the hard surfaces
+      const tap = (dt: number, g: number) => {
+        noiseHit(ctx, dest, t + dt, { type: 'highpass', freq: 3500 * p, gain: 0.35 * v * g, decay: 0.015 });
+        noiseHit(ctx, dest, t + dt, { type: 'bandpass', freq: 4200 * p, q: 5, gain: 0.25 * v * g, decay: 0.04 });
       };
-      toneHit(ctx, dest, t, { freq: 150 * p, freqEnd: 90, gain: 0.2 * v, decay: 0.05 });
-      echo(0, 1);
-      echo(0.085, 0.22);
-      echo(0.17, 0.07);
+      toneHit(ctx, dest, t, { freq: 260 * p, freqEnd: 180, gain: 0.06 * v, decay: 0.025 });
+      tap(0, 1);
+      tap(0.07, 0.18);
+      tap(0.14, 0.06);
       break;
     }
     case 'tile':
-      toneHit(ctx, dest, t, { freq: 180 * p, freqEnd: 120, gain: 0.15 * v, decay: 0.04 });
-      noiseHit(ctx, dest, t, { type: 'highpass', freq: 3000 * p, gain: 0.25 * v, decay: 0.02 });
-      noiseHit(ctx, dest, t, { type: 'bandpass', freq: 4200 * p, q: 8, gain: 0.3 * v, decay: 0.08 });
+      noiseHit(ctx, dest, t, { type: 'highpass', freq: 4000 * p, gain: 0.3 * v, decay: 0.012 });
+      noiseHit(ctx, dest, t, { type: 'bandpass', freq: 5200 * p, q: 8, gain: 0.3 * v, decay: 0.05 });
       break;
     case 'wood':
-      toneHit(ctx, dest, t, { freq: 115 * p, freqEnd: 70, gain: 0.35 * v, decay: 0.09 * d });
-      noiseHit(ctx, dest, t, { type: 'bandpass', freq: 700 * p, q: 1.5, gain: 0.35 * v, decay: 0.07 });
-      noiseHit(ctx, dest, t, { type: 'bandpass', freq: 2200 * p, q: 3, gain: 0.08 * v, decay: 0.03 });
-      if (chance(running ? 0.1 : 0.25)) creak(ctx, dest, t + 0.03, rnd(0.12, 0.3), rnd(0.8, 1.3), 0.12 * v);
+      noiseHit(ctx, dest, t, { type: 'bandpass', freq: 900 * p, q: 1.5, gain: 0.35 * v, decay: 0.04 * d });
+      noiseHit(ctx, dest, t, { type: 'bandpass', freq: 2600 * p, q: 3, gain: 0.1 * v, decay: 0.02 });
+      toneHit(ctx, dest, t, { freq: 180 * p, freqEnd: 130, gain: 0.1 * v, decay: 0.03 });
+      if (chance(running ? 0.05 : 0.12)) creak(ctx, dest, t + 0.02, rnd(0.1, 0.22), rnd(0.9, 1.4), 0.06 * v);
       break;
     case 'grass':
-      noiseHit(ctx, dest, t, { type: 'bandpass', freq: 3800 * p, q: 0.8, gain: 0.22 * v, attack: 0.03 * d, decay: 0.16 * d });
-      noiseHit(ctx, dest, t + 0.02, { type: 'bandpass', freq: 6000 * p, q: 1, gain: 0.08 * v, attack: 0.02, decay: 0.1 });
-      noiseHit(ctx, dest, t, { kind: 'brown', type: 'lowpass', freq: 400, gain: 0.15 * v, decay: 0.06 });
+      noiseHit(ctx, dest, t, { type: 'bandpass', freq: 4500 * p, q: 0.9, gain: 0.25 * v, attack: 0.012, decay: 0.07 * d });
+      noiseHit(ctx, dest, t, { type: 'bandpass', freq: 7000 * p, q: 1, gain: 0.08 * v, attack: 0.01, decay: 0.05 });
       break;
     case 'gravel': {
-      const grains = ri(10, 18);
-      const spread = 0.13 * d;
-      for (let i = 0; i < grains; i++) {
+      const spread = 0.07 * d;
+      for (let i = 0, n = ri(6, 10); i < n; i++) {
         noiseHit(ctx, dest, t + Math.pow(Math.random(), 1.6) * spread, {
-          type: 'bandpass', freq: rnd(1400, 4200) * p, q: 2.5, gain: rnd(0.06, 0.2) * v, decay: rnd(0.008, 0.03),
+          type: 'bandpass', freq: rnd(2000, 5000) * p, q: 2.5, gain: rnd(0.06, 0.16) * v, decay: rnd(0.006, 0.018),
         });
       }
-      noiseHit(ctx, dest, t, { kind: 'brown', type: 'lowpass', freq: 300, gain: 0.25 * v, decay: 0.08 });
       break;
     }
     case 'tarmac':
-      toneHit(ctx, dest, t, { freq: 95 * p, freqEnd: 60, gain: 0.2 * v, decay: 0.05 });
-      noiseHit(ctx, dest, t, { type: 'bandpass', freq: 1100 * p, q: 1, gain: 0.3 * v, attack: 0.004, decay: 0.06 });
-      noiseHit(ctx, dest, t + 0.025, { type: 'bandpass', freq: 2600 * p, q: 0.7, gain: (running ? 0.16 : 0.09) * v, attack: 0.02, decay: 0.08 });
+      noiseHit(ctx, dest, t, { type: 'bandpass', freq: 1800 * p, q: 1, gain: 0.3 * v, attack: 0.003, decay: 0.035 });
+      noiseHit(ctx, dest, t + 0.015, { type: 'bandpass', freq: 3500 * p, q: 0.7, gain: (running ? 0.12 : 0.06) * v, attack: 0.01, decay: 0.04 });
       break;
   }
 }
@@ -115,7 +115,7 @@ export function footstep(ctx: BaseAudioContext, dest: AudioNode, surface: FootSu
 // ---------------------------------------------------------------- one-shots
 
 /** Play a named effect into `dest`. Returns its approximate duration (s). */
-export function playSfx(ctx: BaseAudioContext, dest: AudioNode, name: SfxName): number {
+export function playSfx(ctx: BaseAudioContext, dest: AudioNode, name: BaseSfxName): number {
   const t = ctx.currentTime + 0.01;
   switch (name) {
     case 'door_open': {
@@ -209,9 +209,11 @@ export function playSfx(ctx: BaseAudioContext, dest: AudioNode, name: SfxName): 
 export interface Loop {
   tick(now: number): void;
   stop(fade?: number): void;
+  /** Moving emitters: speed in m/s and a doppler pitch ratio (1 = none). */
+  setMotion?(speed: number, doppler: number): void;
 }
 
-abstract class LoopBase implements Loop {
+export abstract class LoopBase implements Loop {
   protected out: GainNode;
   protected sources: AudioScheduledSourceNode[] = [];
   protected stopped = false;
@@ -256,7 +258,7 @@ abstract class LoopBase implements Loop {
 }
 
 /** Events at (roughly) regular intervals with lookahead. */
-abstract class EventLoop extends LoopBase {
+export abstract class EventLoop extends LoopBase {
   protected next: number;
   constructor(ctx: BaseAudioContext, dest: AudioNode, level: number, firstIn = 0.2) {
     super(ctx, dest, level, 0.3);

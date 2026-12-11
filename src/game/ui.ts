@@ -2,10 +2,12 @@
 // pause menu, notes, inventory and the close-up inspect view.
 
 import * as THREE from 'three';
+import { LowerThird } from './lowerThird';
 
-export type CursorKind = 'dot' | 'hand' | 'eye' | 'grab' | 'key' | 'locked';
+export type CursorKind = 'dot' | 'hand' | 'eye' | 'grab' | 'key' | 'locked' | 'talk';
 
 const ICONS: Record<CursorKind, string> = {
+  talk: `<svg viewBox="0 0 32 32"><path d="M4 7h24v14H14l-6 6v-6H4z" fill="#e8dcc0" stroke="#3a2a12" stroke-width="1.2"/><circle cx="11" cy="14" r="1.6" fill="#3a2a12"/><circle cx="16" cy="14" r="1.6" fill="#3a2a12"/><circle cx="21" cy="14" r="1.6" fill="#3a2a12"/></svg>`,
   dot: `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="2.2" fill="#e8dcc0"/></svg>`,
   hand: `<svg viewBox="0 0 32 32"><path d="M12 28c-3-2-6-7-7-10-.6-1.6 1.6-2.6 2.6-1.2L10 20V6.5a1.6 1.6 0 0 1 3.2 0V15V4.5a1.6 1.6 0 0 1 3.2 0V15V5.5a1.6 1.6 0 0 1 3.2 0V15.5V8a1.6 1.6 0 0 1 3.2 0v12c0 4-2 8-5 8z" fill="#e8dcc0" stroke="#3a2a12" stroke-width="1.2"/></svg>`,
   eye: `<svg viewBox="0 0 32 32"><path d="M2 16s5-8 14-8 14 8 14 8-5 8-14 8S2 16 2 16z" fill="#e8dcc0" stroke="#3a2a12" stroke-width="1.2"/><circle cx="16" cy="16" r="4.5" fill="#3a2a12"/></svg>`,
@@ -38,7 +40,6 @@ export class UI {
   private cursor = el('div', 'cursor');
   private prompt = el('div', 'prompt');
   private zone = el('div', 'zone-title');
-  private msgs = el('div', 'messages');
   debug = el('div', 'debug');
   private title = el('div', 'screen');
   private pause = el('div', 'screen hidden');
@@ -49,7 +50,8 @@ export class UI {
   private zoneTimer = 0;
 
   /** Set when an overlay that blocks play is open. */
-  openOverlay: 'title' | 'pause' | 'note' | 'inventory' | 'inspect' | null = 'title';
+  openOverlay: 'title' | 'pause' | 'note' | 'inventory' | 'inspect' | 'dialogue' | null = 'title';
+  lower!: LowerThird;
   onResume: () => void = () => {};
   onSettings: (s: { resolution?: string; sensitivity?: number; volume?: number; music?: number }) => void = () => {};
 
@@ -60,11 +62,12 @@ export class UI {
   private inspObj: THREE.Object3D | null = null;
 
   constructor() {
-    this.hud.append(this.cursor, this.prompt, this.zone, this.msgs, this.debug);
+    this.hud.append(this.cursor, this.prompt, this.zone, this.debug);
     this.root.append(this.hud, this.title, this.pause, this.note, this.inv, this.insp);
+    this.lower = new LowerThird(this.root);
     this.setCursor('dot');
     this.title.innerHTML = `<div class="title-card">
-      <h1>THE HOTEL</h1>
+      <h1>MYFD</h1>
       <div class="sub">Off-season. Nobody at the desk.</div>
       <div class="loading">Preparing the rooms…</div>
       <div class="controls">
@@ -111,11 +114,16 @@ export class UI {
   }
 
   message(text: string) {
-    const d = el('div', '', esc(text));
-    this.msgs.append(d);
-    while (this.msgs.children.length > 4) this.msgs.firstChild!.remove();
-    setTimeout(() => (d.style.opacity = '0'), 4500);
-    setTimeout(() => d.remove(), 5600);
+    this.lower.message(text);
+  }
+
+  /** A character line in the lower third (typed out). */
+  say(speaker: string, text: string): Promise<void> {
+    return this.lower.say(speaker, text);
+  }
+
+  setCursorVisible(v: boolean) {
+    this.cursor.style.visibility = v ? 'visible' : 'hidden';
   }
 
   // ---------------- pause / settings -------------------------------------

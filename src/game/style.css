@@ -71,17 +71,99 @@ body {
 .zone-title.show {
   opacity: 0.9;
 }
-.messages {
+.lower-third {
   position: absolute;
-  left: 24px;
-  bottom: 22px;
-  font-size: 15px;
-  max-width: 60ch;
-  text-shadow: 0 0 4px #000, 0 0 2px #000;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%);
+  width: min(920px, 88vw);
+  box-sizing: border-box;
+  padding: 14px 26px 14px;
+  background: linear-gradient(rgba(26, 20, 12, 0.92), rgba(12, 9, 6, 0.94));
+  border: 2px solid #8a6a3a;
+  outline: 1px solid #000;
+  box-shadow: inset 0 0 0 4px rgba(12, 9, 6, 0.9), inset 0 0 0 5px #4a3820, 0 10px 34px rgba(0, 0, 0, 0.75);
+  font-size: 22px;
+  line-height: 1.45;
+  color: #ece0c4;
+  opacity: 0;
+  transform-origin: bottom center;
+  transition: opacity 0.45s;
+  pointer-events: none !important;
 }
-.messages div {
-  transition: opacity 1s;
+.lower-third.show {
+  opacity: 1;
+}
+.lower-third.dialogue {
+  padding-bottom: 12px;
+}
+.lt-line {
+  margin: 3px 0;
+  transition: opacity 0.6s;
+}
+.lt-line.gone {
+  opacity: 0;
+}
+.lt-line.narration .lt-text {
+  font-style: italic;
+  color: #d8ccb0;
+}
+.lt-speaker {
+  color: #e8b860;
+  font-variant: small-caps;
+  letter-spacing: 0.08em;
+  margin-right: 0.6em;
+}
+.lt-speaker::after {
+  content: ':';
+}
+.lt-line.you .lt-speaker {
+  color: #9ab8d0;
+}
+.lt-line.you .lt-text {
+  color: #c8d4dc;
+}
+.lt-options {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 10px 0 0;
+  border-top: 1px solid #4a3820;
+}
+.lt-options:empty {
+  display: none;
+}
+.lt-options li {
+  pointer-events: auto;
+  cursor: pointer;
+  padding: 3px 12px 3px 28px;
+  position: relative;
+  font-size: 20px;
+  color: #d8ccb0;
+  border-radius: 2px;
+}
+.lt-options li .lt-num {
+  color: #8a7a5a;
+  margin-right: 4px;
+}
+.lt-options li.sel {
+  background: rgba(200, 150, 60, 0.16);
+  color: #fff4d8;
+}
+.lt-options li.sel::before {
+  content: '▸';
+  position: absolute;
+  left: 9px;
+  color: #e8b860;
+}
+.lt-hint {
+  font-size: 12px;
+  font-style: italic;
+  opacity: 0.5;
+  text-align: right;
   margin-top: 4px;
+}
+.lt-hint:empty {
+  display: none;
 }
 .debug {
   position: absolute;

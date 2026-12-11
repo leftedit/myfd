@@ -600,6 +600,32 @@ export function drawEntity(ctx: CanvasRenderingContext2D, e: Entity, ox: number,
       ctx.stroke();
       break;
     }
+    case 'npc': {
+      // Person glyph: head + body, with a facing tick
+      const u = g / 10;
+      ctx.fillStyle = '#ff9a50';
+      ctx.strokeStyle = '#000';
+      ctx.beginPath();
+      ctx.arc(cx, cy - 2.2 * u, 1.6 * u, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - 2.6 * u, cy + 3.8 * u);
+      ctx.lineTo(cx - 1.8 * u, cy - 0.2 * u);
+      ctx.lineTo(cx + 1.8 * u, cy - 0.2 * u);
+      ctx.lineTo(cx + 2.6 * u, cy + 3.8 * u);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      const [fx, fy] = DIR_VEC[e.facing];
+      ctx.strokeStyle = '#ff9a50';
+      ctx.lineWidth = Math.max(1.5, s / 10);
+      ctx.beginPath();
+      ctx.moveTo(cx + fx * 3 * u, cy + fy * 3 * u);
+      ctx.lineTo(cx + fx * 4.8 * u, cy + fy * 4.8 * u);
+      ctx.stroke();
+      break;
+    }
     case 'sound': {
       if (sel) {
         ctx.strokeStyle = '#60d0e0';

@@ -34,6 +34,7 @@ export class Player {
   private eyeHeight = EYE_STAND;
   private stepSmooth = 0; // camera lags behind sudden step-ups
   private bobPhase = 0;
+  private stepAcc = 0;
   private lastStepPhase = 0;
   noclip = false;
 
@@ -135,7 +136,8 @@ export class Player {
     const hs = Math.hypot(this.vel.x, this.vel.z);
     if (this.onGround && hs > 0.4) {
       this.bobPhase += dt * hs * 2.2;
-      const stepPhase = Math.floor(this.bobPhase / Math.PI);
+      this.stepAcc += dt * hs * 3.6; // quicker, lighter steps than the head bob
+      const stepPhase = Math.floor(this.stepAcc / Math.PI);
       if (stepPhase !== this.lastStepPhase) {
         this.lastStepPhase = stepPhase;
         this.onFootstep?.(input.run && !this.crouching);

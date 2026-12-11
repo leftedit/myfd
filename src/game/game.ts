@@ -9,6 +9,7 @@ import {
   PropEntity,
   SpawnEntity,
   SoundEntity,
+  NpcEntity,
   Zone,
   floorBase,
   getWall,
@@ -20,18 +21,25 @@ import { PROP_MAP } from '../shared/props';
 import { World, Box } from '../engine/world';
 import { LightBaker, BakeLight } from '../engine/lighting';
 import { buildLevel } from '../engine/builder';
-import { buildProp, buildDoorPanel, buildLightFixture, buildSwitchPlate, buildNote, buildItem } from '../engine/models';
+import { buildStairRails, buildProp, propVariant, PropDoorSpec, buildDoorPanel, buildLightFixture, buildSwitchPlate, buildNote, buildItem } from '../engine/models';
 import { skyTexture } from '../engine/textures';
 import { Player, InputState } from '../engine/player';
 import { UI, InvItem, CursorKind } from './ui';
 import { AudioSystem } from '../audio/index';
+import { NavGrid } from '../engine/nav';
+import { Npc } from './npc';
+import { CHARACTERS, CharacterDef } from './characters';
+
+const pickOne = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 
 type Interact =
   | { kind: 'door'; door: DoorRT }
   | { kind: 'switch'; e: SwitchEntity }
   | { kind: 'note'; e: NoteEntity; obj: THREE.Object3D }
   | { kind: 'item'; e: ItemEntity; obj: THREE.Object3D }
-  | { kind: 'prop'; e: PropEntity };
+  | { kind: 'prop'; e: PropEntity }
+  | { kind: 'flush'; e: PropEntity; pos: THREE.Vector3 }
+  | { kind: 'npc'; npc: Npc };
 
 interface DoorRT {
   e: DoorEntity;
@@ -42,6 +50,8 @@ interface DoorRT {
   target: number;
   locked: boolean;
   hinge: THREE.Vector3;
+  width: number;
+  inward?: THREE.Vector3; // prop doors (cubicles) always swing this way
 }
 
 interface LightRT {
@@ -49,6 +59,7 @@ interface LightRT {
   glow?: THREE.MeshBasicMaterial;
   glowColor: THREE.Color;
   flickerT: number;
+  bad: boolean; // outdoor lamps flicker badly
 }
 
 const FOG = {
@@ -70,6 +81,9 @@ export class Game {
 
   private sky!: THREE.Mesh;
   private doors: DoorRT[] = [];
+  private doorRT = new Map<DoorEntity, DoorRT>();
+  private npcs: Npc[] = [];
+  private talk: { npc: Npc; def: CharacterDef } | null = null;
   private lights: LightRT[] = [];
   private targets: THREE.Object3D[] = [];
   private inventory: InvItem[] = [];
@@ -89,6 +103,12 @@ export class Game {
   private showDebug = false;
   private expectUnlock = false;
   private started = false;
+  private drunk = 0;
+  private time = 0;
+  private flushReady = new Map<PropEntity, number>();
+  private ufo: { group: THREE.Group; from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; lights: THREE.MeshBasicMaterial[] } | null = null;
+  private ufoT = 25 + Math.random() * 20;
+  private babyT = 60 + Math.random() * 60;
 
   constructor(private level: Level, ui: UI, spawnOverride?: { x: number; y: number; floor: number }) {
     this.ui = ui;
@@ -104,6 +124,7 @@ export class Game {
     this.buildSky();
     this.buildStatic();
     this.buildEntities();
+    this.buildNpcs();
     this.placeSpawn(spawnOverride);
     this.bindInput();
     this.resize();
@@ -168,12 +189,27 @@ export class Game {
           this.bake(built.group);
           for (const c of built.colliders)
             this.world.addBox({ minX: c.min.x, maxX: c.max.x, minY: c.min.y, maxY: c.max.y, minZ: c.min.z, maxZ: c.max.z, enabled: true });
-          if (e.inspect || e.model === 'bell' || e.model === 'piano') this.markInteract(built.group, { kind: 'prop', e });
+          for (const d of built.doors) this.buildPropDoor(d, e);
+          if (built.hotspot) {
+            const pos = new THREE.Vector3();
+            built.hotspot.updateMatrixWorld(true);
+            built.hotspot.children[0].getWorldPosition(pos);
+            this.markInteract(built.hotspot, { kind: 'flush', e, pos });
+          } else if (e.inspect || ['bell', 'piano', 'bar', 'painting', 'painting_large'].includes(e.model)) {
+            this.markInteract(built.group, { kind: 'prop', e });
+          }
           break;
         }
         case 'door':
           this.buildDoor(e, base);
           break;
+        case 'stairs': {
+          const rails = buildStairRails(e);
+          this.scene.add(rails.group);
+          this.bake(rails.group);
+          for (const c of rails.colliders) this.world.addBox({ ...c, enabled: true });
+          break;
+        }
         case 'light':
           this.buildLight(e, base);
           break;
@@ -219,6 +255,57 @@ export class Game {
   }
   private emitters: { id: string; sound: SoundEntity['sound']; x: number; y: number; z: number; radius: number }[] = [];
 
+  private buildNpcs() {
+    const ents = this.level.entities.filter((e): e is NpcEntity => e.type === 'npc');
+    if (!ents.length) return;
+    const navs = new Map<number, NavGrid>();
+    const doorBoxes = new Set(this.doors.map((d) => d.box));
+    const doorEnts = this.doors.filter((d) => !d.inward).map((d) => d.e);
+    for (const e of ents) {
+      const def = CHARACTERS[e.npcId];
+      if (!def) {
+        console.warn(`[npc] unknown character "${e.npcId}"`);
+        continue;
+      }
+      let nav = navs.get(e.floor);
+      if (!nav) {
+        nav = new NavGrid(this.level, this.world, e.floor, doorEnts, doorBoxes, (d) => this.doorRT.get(d)?.locked ?? true);
+        navs.set(e.floor, nav);
+      }
+      const npc = new Npc(def, e, {
+        nav,
+        zones: this.level.zones,
+        player: this.player.pos,
+        isDoorOpen: (d) => (this.doorRT.get(d)?.target ?? 0) !== 0,
+        openDoor: (d, from) => {
+          const rt = this.doorRT.get(d);
+          if (rt && !rt.locked && rt.target === 0) this.swingOpen(rt, from);
+        },
+        closeDoor: (d) => {
+          const rt = this.doorRT.get(d);
+          if (!rt || rt.target === 0) return true;
+          return this.swingShut(rt);
+        },
+        say: (name, line) => {
+          if (!this.talk) this.ui.say(name, line);
+        },
+        isIndoorCell: (x, y) => this.world.isIndoor(x + 0.5, y + 0.5, floorBase(e.floor)),
+        sfx: (name, pos) => this.playSfx(name, pos),
+        emitter: (op, id, sound, pos, radius) => {
+          const a = this.audio as unknown as Record<string, ((...args: unknown[]) => void) | undefined>;
+          if (op === 'add' && pos) a.addEmitter?.call(this.audio, { id, sound, x: pos.x, y: pos.y, z: pos.z, radius });
+          else if (op === 'move' && pos) a.moveEmitter?.call(this.audio, id, pos.x, pos.y, pos.z);
+          else if (op === 'remove') a.removeEmitter?.call(this.audio, id);
+        },
+        light: (p, out) => this.baker.sampleAt(p, out),
+      });
+      this.scene.add(npc.group);
+      this.world.dynamic.push(npc.box);
+      this.markInteract(npc.group, { kind: 'npc', npc });
+      this.npcs.push(npc);
+    }
+  }
+
   private buildDoor(e: DoorEntity, base: number) {
     const { mesh, height } = buildDoorPanel(e.style);
     const pivot = new THREE.Group();
@@ -235,18 +322,52 @@ export class Game {
         ? { minX: e.x, maxX: e.x + 1, minZ: e.y + 0.44, maxZ: e.y + 0.56, minY: base, maxY: base + height, enabled: true }
         : { minX: e.x + 0.44, maxX: e.x + 0.56, minZ: e.y, maxZ: e.y + 1, minY: base, maxY: base + height, enabled: true };
     this.world.addBox(box);
-    const rt: DoorRT = { e, pivot, box, baseRot, angle: 0, target: 0, locked: e.locked, hinge };
+    const rt: DoorRT = { e, pivot, box, baseRot, angle: 0, target: 0, locked: e.locked, hinge, width: 1 };
     if (e.open) {
       rt.angle = rt.target = -Math.PI / 2 * 0.92;
       box.enabled = false;
     }
     this.doors.push(rt);
+    this.doorRT.set(e, rt);
+    this.markInteract(pivot, { kind: 'door', door: rt });
+  }
+
+  /** A door that belongs to a prop (toilet cubicles). */
+  private buildPropDoor(spec: PropDoorSpec, owner: PropEntity) {
+    const { mesh, height } = buildDoorPanel(spec.style, spec.width);
+    const pivot = new THREE.Group();
+    pivot.position.copy(spec.hinge);
+    pivot.rotation.y = spec.baseRot;
+    pivot.add(mesh);
+    this.scene.add(pivot);
+    this.bake(pivot);
+    const d = new THREE.Vector3(Math.cos(spec.baseRot), 0, -Math.sin(spec.baseRot));
+    const tip = spec.hinge.clone().addScaledVector(d, spec.width);
+    const t = 0.03;
+    const box: Box = {
+      minX: Math.min(spec.hinge.x, tip.x) - t, maxX: Math.max(spec.hinge.x, tip.x) + t,
+      minZ: Math.min(spec.hinge.z, tip.z) - t, maxZ: Math.max(spec.hinge.z, tip.z) + t,
+      minY: spec.hinge.y, maxY: spec.hinge.y + height + 0.15, enabled: true,
+    };
+    this.world.addBox(box);
+    const e: DoorEntity = {
+      id: `${owner.id}_door`, type: 'door', floor: owner.floor, x: Math.floor(spec.hinge.x), y: Math.floor(spec.hinge.z),
+      axis: 'x', style: 'cubicle', locked: false,
+    };
+    const rt: DoorRT = { e, pivot, box, baseRot: spec.baseRot, angle: 0, target: 0, locked: false, hinge: spec.hinge.clone(), width: spec.width, inward: spec.inward };
+    if (spec.open > 0) {
+      rt.angle = rt.target = this.swingSign(rt, spec.inward, true) * (Math.PI / 2) * spec.open;
+      box.enabled = false;
+      pivot.rotation.y = rt.baseRot + rt.angle;
+    }
+    this.doors.push(rt);
+    this.doorRT.set(e, rt);
     this.markInteract(pivot, { kind: 'door', door: rt });
   }
 
   private buildLight(e: LightEntity, base: number) {
     const bl = this.baker.lights.find((l) => l.id === e.id)!;
-    const rt: LightRT = { bl, glowColor: new THREE.Color(e.color).lerp(new THREE.Color('#ffffff'), 0.4), flickerT: 0 };
+    const rt: LightRT = { bl, glowColor: new THREE.Color(e.color).lerp(new THREE.Color('#ffffff'), 0.4), flickerT: 0, bad: e.style === 'lamppost' };
     if (e.style !== 'hidden') {
       const { group, glow } = buildLightFixture(e.style, e.color);
       group.position.set(e.x + 0.5, base, e.y + 0.5);
@@ -308,6 +429,10 @@ export class Game {
     });
     canvas.addEventListener('mousedown', () => {
       if (!this.started) return;
+      if (this.ui.openOverlay === 'dialogue') {
+        this.ui.lower.finishTyping();
+        return;
+      }
       if (!this.locked) {
         if (!this.ui.openOverlay || this.ui.openOverlay === 'pause') this.lock();
         return;
@@ -334,12 +459,19 @@ export class Game {
       this.down.add(e.code);
       if (e.repeat) return;
       const ov = this.ui.openOverlay;
+      if (ov === 'dialogue') {
+        if (e.code === 'KeyF') this.fart();
+        else if (this.dialogueKey(e.code)) e.preventDefault();
+        return;
+      }
       if (e.code === 'Tab') {
         if (ov === 'inventory' || ov === 'inspect') this.closeOverlay();
         else if (!ov) this.openInventory();
       } else if (e.code === 'KeyE') {
         if (ov === 'note' || ov === 'inspect') this.closeOverlay();
         else if (!ov) this.interact();
+      } else if (e.code === 'KeyF' && !ov) {
+        this.fart();
       } else if (e.code === 'F2') {
         const order = ['240', '480', '768', 'native'];
         this.resolution = order[(order.indexOf(this.resolution) + 1) % order.length];
@@ -372,12 +504,14 @@ export class Game {
   // ---------------------------------------------------------------- interaction
   private findHover(): Interact | null {
     this.raycaster.setFromCamera(new THREE.Vector2(0, 0), this.camera);
-    this.raycaster.far = 2.6;
+    // Talking reaches a little further than touching (e.g. across the reception desk)
+    this.raycaster.far = 3.3;
     const hits = this.raycaster.intersectObjects(this.targets, true);
     for (const h of hits) {
       let o: THREE.Object3D | null = h.object;
       while (o && !o.userData.interact) o = o.parent;
       if (!o) continue;
+      if (h.distance > 2.6 && (o.userData.interact as Interact).kind !== 'npc') return null;
       if (!this.lineClear(this.camera.position, h.point)) return null;
       return o.userData.interact as Interact;
     }
@@ -401,7 +535,7 @@ export class Game {
     switch (it.kind) {
       case 'door': {
         const d = it.door;
-        const name = d.e.style === 'gate' ? 'Main gate' : d.e.style === 'cubicle' ? 'Cubicle door' : 'Door';
+        const name = d.e.style === 'gate' ? 'Main gate' : d.e.style === 'cubicle' ? 'Cubicle door' : d.e.style === 'glass' ? 'Glass door' : 'Door';
         if (d.locked) {
           if (d.e.keyId && this.keys.has(d.e.keyId)) return { cursor: 'key', text: `${name} — unlock` };
           return { cursor: 'locked', text: `${name} — locked` };
@@ -410,6 +544,12 @@ export class Game {
       }
       case 'switch':
         return { cursor: 'hand', text: 'Light switch' };
+      case 'flush':
+        return { cursor: 'hand', text: it.e.model === 'urinal' ? 'Flush the urinal' : 'Flush the toilet' };
+      case 'npc':
+        return it.npc.talks
+          ? { cursor: 'talk', text: `Speak to ${it.npc.name}` }
+          : { cursor: 'hand', text: it.npc.def.interact?.verb ?? it.npc.name };
       case 'note':
         return { cursor: 'eye', text: `Read: ${it.e.title}` };
       case 'item':
@@ -417,6 +557,8 @@ export class Game {
       case 'prop': {
         if (it.e.model === 'bell') return { cursor: 'hand', text: 'Ring the bell' };
         if (it.e.model === 'piano' && !it.e.inspect) return { cursor: 'hand', text: 'Grand piano' };
+        if (it.e.model === 'bar') return { cursor: 'grab', text: 'Grab a drink' };
+        if (it.e.model.startsWith('painting')) return { cursor: 'eye', text: `Look at: ${paintingTitle(it.e)}` };
         return { cursor: 'eye', text: `Examine: ${PROP_MAP[it.e.model]?.name ?? 'object'}` };
       }
     }
@@ -428,6 +570,19 @@ export class Game {
     switch (it.kind) {
       case 'door':
         return this.useDoor(it.door);
+      case 'npc': {
+        const n = it.npc;
+        if (n.talks) return this.startDialogue(n);
+        const act = n.def.interact;
+        if (act) {
+          this.ui.message(pickOne(act.lines));
+          if (act.sfx) this.playSfx(act.sfx, n.pos.clone().setY(n.pos.y + 0.6));
+        }
+        n.poked();
+        return;
+      }
+      case 'flush':
+        return this.flush(it.e, it.pos);
       case 'switch':
         return this.toggleGroup(it.e.group, new THREE.Vector3(it.e.x + 0.5, floorBase(it.e.floor) + 1.3, it.e.y + 0.5));
       case 'note':
@@ -449,7 +604,21 @@ export class Game {
         const pos = new THREE.Vector3(e.x + 0.5, floorBase(e.floor) + 1, e.y + 0.5);
         if (e.model === 'bell') {
           this.audio.sfx('bell', pos);
-          if (!e.inspect) { this.ui.message('Ding. Nobody comes.'); return; }
+          const clerk = this.npcs.find((n) => n.def.answersBell);
+          if (clerk) {
+            if (clerk.summon()) this.ui.say(clerk.name, pickOne(clerk.def.barks?.bellAgain ?? ["Yes?"]));
+            else this.ui.message('Ding. Somewhere in the building, unhurried footsteps.');
+          } else this.ui.message('Ding. Nobody comes.');
+          if (!e.inspect) return;
+        }
+        if (e.model === 'bar') return this.haveDrink(pos);
+        if (e.model.startsWith('painting') && !e.inspect) {
+          const built = buildProp(e.model, 0, 0, 0, 0, propVariant(e.x, e.y));
+          if (built) {
+            this.exitLockForUI();
+            this.ui.showInspect(built.group, paintingTitle(e), PAINTINGS[propVariant(e.x, e.y)][1]);
+          }
+          return;
         }
         if (e.model === 'piano' && !e.inspect) {
           this.ui.message('A single key sticks. The piano is badly out of tune.');
@@ -479,24 +648,226 @@ export class Game {
       this.ui.message(d.e.message || (d.e.style === 'gate' ? 'The gate is chained shut.' : 'It\'s locked.'));
       return;
     }
-    if (d.target === 0) {
-      // Swing away from the player
-      const p = this.player.pos;
-      const sign = d.e.axis === 'x' ? (p.z < d.e.y + 0.5 ? -1 : 1) : (p.x < d.e.x + 0.5 ? 1 : -1);
-      d.target = sign * (Math.PI / 2) * 0.92;
-      d.box.enabled = false;
-      this.audio.sfx('door_open', pos);
-    } else {
-      // Don't close on the player
-      d.box.enabled = true;
-      const p = this.player.pos;
-      if (this.world.blocked(p.x, p.z, 0.28, p.y + 0.1, p.y + 1.7)) {
-        d.box.enabled = false;
-        return;
-      }
-      d.target = 0;
-      this.audio.sfx('door_close', pos);
+    if (d.target === 0) this.swingOpen(d, { x: this.player.pos.x, z: this.player.pos.z });
+    else this.swingShut(d);
+  }
+
+  /** Open a door away from whoever is opening it. */
+  private swingOpen(d: DoorRT, from: { x: number; z: number }) {
+    const sign = d.inward ? this.swingSign(d, d.inward, true) : this.swingSign(d, from, false);
+    d.target = sign * (Math.PI / 2) * (d.inward ? 0.85 : 0.92);
+    d.box.enabled = false;
+    this.audio.sfx('door_open', d.hinge.clone().add(new THREE.Vector3(0.5, 1.2, 0.5)));
+  }
+
+  /** Swing direction that moves the door towards (or away from) a point. */
+  private swingSign(d: DoorRT, p: { x: number; z: number }, towards: boolean): number {
+    // A positive angle moves the free edge towards m = (-sin b, -cos b)
+    const mx = -Math.sin(d.baseRot), mz = -Math.cos(d.baseRot);
+    const dot = (p.x - d.hinge.x) * mx + (p.z - d.hinge.z) * mz;
+    return (dot > 0) === towards ? 1 : -1;
+  }
+
+  /** Close a door unless the player or a character is standing in it. */
+  private swingShut(d: DoorRT): boolean {
+    const b = d.box;
+    const hits = (x: number, z: number, r: number) => x + r > b.minX && x - r < b.maxX && z + r > b.minZ && z - r < b.maxZ;
+    const p = this.player.pos;
+    if (hits(p.x, p.z, 0.3)) return false;
+    if (this.npcs.some((n) => hits(n.pos.x, n.pos.z, 0.3))) return false;
+    d.target = 0;
+    d.box.enabled = true;
+    this.audio.sfx('door_close', d.hinge.clone().add(new THREE.Vector3(0.5, 1.2, 0.5)));
+    return true;
+  }
+
+  private flush(e: PropEntity, pos: THREE.Vector3) {
+    const now = this.time;
+    if ((this.flushReady.get(e) ?? 0) > now) {
+      this.ui.message('The cistern is still refilling.');
+      return;
     }
+    this.flushReady.set(e, now + 4);
+    this.playSfx('flush', pos);
+    if (Math.random() < 0.35) this.ui.message(pickOne(FLUSH_LINES));
+  }
+
+  private haveDrink(pos: THREE.Vector3) {
+    this.playSfx('drink', pos);
+    this.drunk = Math.min(2.5, this.drunk + 0.8);
+    this.ui.message(this.drunk > 2 ? 'Yummy, you are VERY drunk.' : 'Yummy, you are drunk.');
+  }
+
+  private fart() {
+    const p = this.player.pos;
+    this.playSfx('fart', new THREE.Vector3(p.x, p.y + 0.8, p.z));
+    const near = this.npcs
+      .filter((n) => n.def.barks?.fart && Math.abs(n.pos.y - p.y) < 2 && Math.hypot(n.pos.x - p.x, n.pos.z - p.z) < 4)
+      .sort((a, b) => a.pos.distanceTo(p) - b.pos.distanceTo(p))[0];
+    if (near && !this.talk) setTimeout(() => this.ui.say(near.name, pickOne(near.def.barks!.fart!)), 700);
+  }
+
+  // ---------------------------------------------------------------- sky & distant things
+  private updateEvents(dt: number) {
+    const p = this.player.pos;
+    const outdoors = !this.world.isIndoor(p.x, p.z, p.y);
+    // A baby crying somewhere in the building
+    this.babyT -= dt;
+    if (this.babyT <= 0) {
+      this.babyT = 90 + Math.random() * 150;
+      this.playSfx('baby_cry');
+    }
+    // UFOs
+    this.ufoT -= dt;
+    if (!this.ufo && this.ufoT <= 0) {
+      if (outdoors) this.spawnUfo();
+      this.ufoT = outdoors ? 50 + Math.random() * 100 : 10;
+    }
+    const u = this.ufo;
+    if (u) {
+      u.t += dt;
+      const k = u.t / u.dur;
+      u.group.position.lerpVectors(u.from, u.to, k);
+      u.group.position.y += Math.sin(u.t * 1.7) * 2;
+      u.group.rotation.y += dt * 2.5;
+      u.group.rotation.z = Math.sin(u.t * 0.9) * 0.12;
+      u.lights.forEach((m, i) => m.color.setHex(Math.floor(u.t * 6 + i) % 4 === 0 ? 0xffffff : [0xff3030, 0x30ff60, 0x40a0ff][i % 3]));
+      const a = this.audio as unknown as { moveEmitter?: (id: string, x: number, y: number, z: number) => void; removeEmitter?: (id: string) => void };
+      a.moveEmitter?.call(this.audio, 'ufo', u.group.position.x, u.group.position.y, u.group.position.z);
+      if (k >= 1) {
+        a.removeEmitter?.call(this.audio, 'ufo');
+        this.scene.remove(u.group);
+        this.ufo = null;
+      }
+    }
+  }
+
+  private spawnUfo() {
+    const g = new THREE.Group();
+    const hull = new THREE.MeshBasicMaterial({ color: 0x8a9098, fog: false });
+    const dark = new THREE.MeshBasicMaterial({ color: 0x3a4048, fog: false });
+    const dome = new THREE.MeshBasicMaterial({ color: 0x80e0c0, fog: false, transparent: true, opacity: 0.85 });
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 1.6, 1.2, 16), hull);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 4.5, 0.6, 16), dark);
+    top.position.y = 0.9;
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(1.5, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), dome);
+    cap.position.y = 1.2;
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 0.3, 10), new THREE.MeshBasicMaterial({ color: 0xc0ffe0, fog: false }));
+    beam.position.y = -0.7;
+    g.add(disc, top, cap, beam);
+    const lights: THREE.MeshBasicMaterial[] = [];
+    for (let i = 0; i < 8; i++) {
+      const m = new THREE.MeshBasicMaterial({ color: 0xff3030, fog: false });
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.28, 6, 4), m);
+      const a = (i / 8) * Math.PI * 2;
+      b.position.set(Math.cos(a) * 4.3, 0.1, Math.sin(a) * 4.3);
+      g.add(b);
+      lights.push(m);
+    }
+    const p = this.player.pos;
+    const heading = Math.random() * Math.PI * 2;
+    const dir = new THREE.Vector3(Math.cos(heading), 0, Math.sin(heading));
+    const side = new THREE.Vector3(-dir.z, 0, dir.x).multiplyScalar((Math.random() - 0.5) * 120);
+    const alt = 45 + Math.random() * 35;
+    const c = new THREE.Vector3(p.x, alt, p.z).add(side);
+    const from = c.clone().addScaledVector(dir, -260);
+    const to = c.clone().addScaledVector(dir, 260);
+    g.position.copy(from);
+    this.scene.add(g);
+    const dur = 520 / (30 + Math.random() * 25);
+    this.ufo = { group: g, from, to, t: 0, dur, lights };
+    const a = this.audio as unknown as { addEmitter?: (e: object) => void };
+    a.addEmitter?.call(this.audio, { id: 'ufo', sound: 'ufo', x: from.x, y: from.y, z: from.z, radius: 200 });
+  }
+
+  /** Play a one-shot by name; quietly ignores names the audio system doesn't know. */
+  playSfx(name: string, pos?: THREE.Vector3) {
+    try {
+      (this.audio.sfx as (n: string, p?: { x: number; y: number; z: number }) => void).call(this.audio, name, pos);
+    } catch (err) {
+      console.warn('[sfx]', name, err);
+    }
+  }
+
+  // ---------------------------------------------------------------- dialogue
+  private startDialogue(npc: Npc) {
+    this.talk = { npc, def: npc.def };
+    this.exitLockForUI();
+    this.ui.openOverlay = 'dialogue';
+    this.ui.setCursorVisible(false);
+    this.ui.setPrompt('');
+    this.ui.lower.beginDialogue();
+    npc.beginTalk();
+    this.runNode(npc.def.dialogue!.start);
+  }
+
+  private async runNode(id: string) {
+    const t = this.talk;
+    if (!t) return;
+    const node = t.def.dialogue?.nodes[id];
+    if (!node) {
+      console.warn(`[dialogue] missing node "${id}"`);
+      return this.endDialogue();
+    }
+    const lines = [...(node.say ?? [])];
+    if (node.sayOneOf?.length) {
+      // One line per visit, cycling through them all in a shuffled order
+      let c = t.npc.cycles.get(id);
+      if (!c || c.i >= c.order.length) {
+        const order = node.sayOneOf.map((_, i) => i).sort(() => Math.random() - 0.5);
+        c = { order, i: 0 };
+        t.npc.cycles.set(id, c);
+      }
+      lines.push(node.sayOneOf[c.order[c.i++]]);
+    }
+    for (const line of lines) {
+      if (this.talk !== t) return;
+      await this.ui.say(t.npc.name, line);
+    }
+    if (this.talk !== t) return;
+    if (node.options?.length) {
+      const opts = node.options;
+      this.ui.lower.showOptions(opts.map((o) => o.ask), (i) => {
+        this.ui.lower.say('You', opts[i].ask, false);
+        this.runNode(opts[i].goto);
+      });
+    } else if (node.next) {
+      this.runNode(node.next);
+    } else {
+      await new Promise((r) => setTimeout(r, 900));
+      if (this.talk === t) this.endDialogue();
+    }
+  }
+
+  private endDialogue() {
+    if (!this.talk) return;
+    this.talk.npc.endTalk();
+    this.talk = null;
+    this.ui.lower.endDialogue();
+    this.ui.setCursorVisible(true);
+    if (this.ui.openOverlay === 'dialogue') this.ui.openOverlay = null;
+    if (!this.locked) this.lock();
+  }
+
+  /** Keys while talking. Returns true if handled. */
+  private dialogueKey(code: string): boolean {
+    const lt = this.ui.lower;
+    if (code === 'Escape') {
+      this.endDialogue();
+      return true;
+    }
+    if (lt.isTyping && (code === 'KeyE' || code === 'Enter' || code === 'Space')) {
+      lt.finishTyping();
+      return true;
+    }
+    if (!lt.hasOptions) return false;
+    if (code === 'ArrowDown' || code === 'KeyS') lt.moveSelection(1);
+    else if (code === 'ArrowUp' || code === 'KeyW') lt.moveSelection(-1);
+    else if (code === 'Enter' || code === 'KeyE' || code === 'Space') lt.pick();
+    else if (/^Digit[1-9]$/.test(code)) lt.pick(Number(code.slice(5)) - 1);
+    else if (/^Numpad[1-9]$/.test(code)) lt.pick(Number(code.slice(6)) - 1);
+    else return false;
+    return true;
   }
 
   private toggleGroup(group: string, pos: THREE.Vector3) {
@@ -593,12 +964,35 @@ export class Game {
     const dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
 
+    this.time += dt;
     if (this.started) {
       this.readInput();
+      if (this.drunk > 0.05 && (this.input.forward || this.input.strafe)) {
+        // Staggering: drift sideways and lurch
+        this.input.strafe = Math.max(-1, Math.min(1, this.input.strafe + Math.sin(this.time * 1.3) * 0.7 * Math.min(1, this.drunk)));
+      }
       if (!this.ui.openOverlay) this.player.update(dt, this.input);
+      this.updateEvents(dt);
     }
     this.player.applyCamera(this.camera);
+    if (this.drunk > 0.01) {
+      const d = Math.min(1.5, this.drunk);
+      this.camera.rotation.z += Math.sin(this.time * 0.9) * 0.07 * d;
+      this.camera.rotation.y += Math.sin(this.time * 0.63) * 0.04 * d;
+      this.camera.rotation.x += Math.sin(this.time * 1.1) * 0.025 * d;
+      this.camera.fov = 70 + Math.sin(this.time * 0.8) * 6 * d;
+      this.camera.updateProjectionMatrix();
+      this.drunk = Math.max(0, this.drunk - dt / 60);
+      if (this.drunk <= 0.01) {
+        this.camera.fov = 70;
+        this.camera.updateProjectionMatrix();
+        this.ui.message('You feel sober again.');
+      }
+    }
     this.sky.position.copy(this.camera.position);
+
+    // Characters
+    if (this.started && (!this.ui.openOverlay || this.ui.openOverlay === 'dialogue')) for (const n of this.npcs) n.update(dt);
 
     // Doors swing
     for (const d of this.doors) {
@@ -615,8 +1009,15 @@ export class Game {
       rt.flickerT -= dt;
       if (rt.flickerT <= 0) {
         const r = Math.random();
-        const lvl = r < 0.12 ? 0.05 : r < 0.3 ? 0.55 : 1;
-        rt.flickerT = lvl < 1 ? 0.05 + Math.random() * 0.12 : 0.3 + Math.random() * 2.5;
+        let lvl: number;
+        if (rt.bad) {
+          // Failing sodium lamp: long dropouts, stuttering, brief full power
+          lvl = r < 0.3 ? 0 : r < 0.75 ? 0.1 + Math.random() * 0.6 : 1;
+          rt.flickerT = lvl === 0 ? 0.3 + Math.random() * 2.2 : lvl < 1 ? 0.04 + Math.random() * 0.08 : 0.15 + Math.random() * 1.2;
+        } else {
+          lvl = r < 0.12 ? 0.05 : r < 0.3 ? 0.55 : 1;
+          rt.flickerT = lvl < 1 ? 0.05 + Math.random() * 0.12 : 0.3 + Math.random() * 2.5;
+        }
         this.baker.setLightLevel(rt.bl, lvl);
         this.updateGlow(rt);
       }
@@ -662,4 +1063,30 @@ export class Game {
       }
     }
   };
+}
+
+const FLUSH_LINES = [
+  'Whoosh. Very satisfying.',
+  'The flush roars like a jet engine, then gurgles to a stop.',
+  'It flushes. Somewhere far below, the pipes knock three times.',
+  'A thunderous flush. Barrymore would be proud.',
+  'Gurgle gurgle.',
+];
+
+/** [title, description] for the ten paintings, by variant. */
+export const PAINTINGS: [string, string][] = [
+  ['Portrait of the Founder', 'Mr. Edmund Ashgrove, 1903. The eyes follow you. They definitely follow you.'],
+  ['Lady in Green', 'A brass plate reads "Mrs. Ashgrove, 1908". She looks like she knows where you left your keys.'],
+  ['Landscape near the Hotel', 'Rolling hills under a summer sky. The wall around the grounds is not in this picture.'],
+  ['Ship in a Storm', 'A small ship in a big sea. Everybody on board is having a bad day.'],
+  ['The Ashgrove Hotel, 1921', 'The hotel at sunset. One window on the first floor is lit. It is your room.'],
+  ['The Maze', 'The hedge maze from above. Someone has drawn a tiny pencil X in the very centre.'],
+  ['Still Life with Fruit', 'A bowl of fruit. The grapes have been painted over twice, as if they kept moving.'],
+  ['Composition in Orange, 1974', 'Bought by the management to "modernise the lobby". It did not.'],
+  ['Monarch of the Grounds', 'A stag stands proudly in a glen. The plaque says "Gerald".'],
+  ['Portrait of a Gentleman Pigeon', 'A pigeon in a top hat. Unsigned. Wilbur says it was painted by a pigeon.'],
+];
+
+function paintingTitle(e: PropEntity) {
+  return PAINTINGS[propVariant(e.x, e.y)][0];
 }

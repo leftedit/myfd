@@ -295,6 +295,115 @@ function musicbox() {
   save('musicbox.mid', [meta, mb], tune.length * 3);
 }
 
+// ---------------------------------------------------------------- rap.mid
+// An original instrumental boom-bap beat in F minor at 90 bpm: 24 bars of 4/4
+// (64 s). Punchy kick/snare with swung hats, a syncopated bass, a dusty
+// electric-piano hook and synth-brass stabs in the middle section.
+//   bars 1-4 intro (keys + hats) | 5-12 A (full) | 13-20 B (+ brass) | 21-24 A'
+
+function rap() {
+  const BPM = 90;
+  const BARS = 24;
+  // 4-bar progression: Fm7 | Dbmaj7 | Bbm7 | C7
+  const prog = [
+    { root: n('F1'), keys: ['Ab3', 'C4', 'Eb4', 'G4'] },
+    { root: n('Db2'), keys: ['F3', 'Ab3', 'C4', 'Eb4'] },
+    { root: n('Bb1'), keys: ['Ab3', 'Db4', 'F4', 'Bb4'] },
+    { root: n('C2'), keys: ['G3', 'Bb3', 'E4', 'Ab4'] }, // C7(b9)-ish
+  ].map((c) => ({ root: c.root, keys: c.keys.map(n) }));
+  // two-bar-per-chord-pair melodic hook for the e-piano: [step (16ths), note, len (16ths)]
+  const hook = [
+    [[0, 'C5', 3], [3, 'Eb5', 2], [6, 'F5', 4], [12, 'Eb5', 2], [14, 'C5', 2]],
+    [[0, 'Ab5', 2], [2, 'G5', 2], [4, 'F5', 4], [10, 'Eb5', 4]],
+    [[0, 'F5', 4], [4, 'Db5', 2], [6, 'C5', 4], [12, 'Bb4', 2], [14, 'C5', 2]],
+    [[0, 'Bb4', 6], [8, 'C5', 2], [10, 'E5', 6]],
+  ].map((bar) => bar.map(([st, nt, len]) => [st, n(nt), len]));
+
+  const SW = 0.055; // swing: delay of the off-beat 16ths (beats)
+  const at = (bar, step) => bar * 4 + step * 0.25 + (step % 2 ? SW : 0);
+
+  const meta = new Track('Toilet beat');
+  meta.tempo(0, BPM);
+  meta.timeSig(0, 4, 4);
+  const drums = new Track('Drums');
+  const bass = new Track('Bass');
+  const keys = new Track('E-piano');
+  const brass = new Track('Brass');
+  for (const [tr, ch, prog_, vol, pan, rev] of [
+    [drums, 9, 0, 110, 64, 20],
+    [bass, 1, 33, 112, 64, 10],
+    [keys, 0, 4, 92, 54, 45],
+    [brass, 2, 61, 78, 76, 40],
+  ]) {
+    tr.program(0, ch, prog_);
+    tr.cc(0, ch, 7, vol);
+    tr.cc(0, ch, 10, pan);
+    tr.cc(0, ch, 91, rev);
+  }
+
+  for (let bar = 0; bar < BARS; bar++) {
+    const c = prog[bar % 4];
+    const intro = bar < 4;
+    const sectB = bar >= 12 && bar < 20;
+    const last = bar === BARS - 1;
+
+    // --- drums
+    // hats: swung 8ths with accents, an extra 16th here and there, open hat at the end of 4-bar phrases
+    for (let st = 0; st < 16; st += 2) {
+      const open = st === 14 && bar % 4 === 3;
+      drums.note(at(bar, st), 9, open ? 46 : 42, 0.2, human(st % 4 === 0 ? 78 : 60, 10));
+      if (!intro && (st === 10 || (sectB && st === 6)) && rand() < 0.7) drums.note(at(bar, st + 1), 9, 42, 0.1, human(42, 8));
+    }
+    if (!intro) {
+      // kick: two patterns alternating, with a skip into the next bar
+      const kicks = bar % 2 === 0 ? [0, 7, 10] : [0, 3, 10, 13];
+      for (const st of kicks) drums.note(at(bar, st), 9, 36, 0.2, human(st === 0 ? 118 : 100, 8));
+      // snare on 2 and 4, occasional ghost notes
+      for (const st of [4, 12]) drums.note(at(bar, st), 9, 38, 0.2, human(112, 8));
+      if (bar % 2 === 1) drums.note(at(bar, 15), 9, 38, 0.1, human(40, 8));
+      if (sectB && bar % 4 === 2) drums.note(at(bar, 9), 9, 38, 0.1, human(36, 8));
+      // little fill before each section change
+      if (bar === 11 || bar === 19 || last) {
+        drums.note(at(bar, 13), 9, 38, 0.1, human(70, 8));
+        drums.note(at(bar, 14), 9, 38, 0.1, human(84, 8));
+        drums.note(at(bar, 15), 9, 38, 0.1, human(96, 8));
+      }
+    } else if (bar === 3) {
+      drums.note(at(bar, 12), 9, 38, 0.2, human(100, 6)); // pickup snare into the beat
+      drums.note(at(bar, 14), 9, 36, 0.2, human(100, 6));
+    }
+    if (bar === 4 || bar === 12 || bar === 20) drums.note(at(bar, 0), 9, 49, 1, human(80, 6));
+
+    // --- bass (enters with the beat)
+    if (!intro) {
+      const r = fit(c.root, 33, 44); // A1..G#2
+      const line = sectB
+        ? [[0, r, 3], [3, r, 1], [6, r + 12, 2], [10, r + 7, 2], [12, r + 10, 2], [14, r + 12, 2]]
+        : [[0, r, 4], [7, r, 2], [10, r, 3], [14, r + 7, 2]];
+      for (const [st, nt, len] of line) bass.note(at(bar, st), 1, nt, len * 0.25 * 0.9, human(st === 0 ? 108 : 92, 8));
+    }
+
+    // --- e-piano: chord stabs on the off-beats, hook on top (not in the intro's first two bars)
+    for (const [st, len] of [[0, 5], [6, 2], [10, 4]]) {
+      for (const k of c.keys) keys.note(at(bar, st), 0, k, len * 0.25 * 0.9, human(st === 0 ? 62 : 52, 8));
+    }
+    if (bar >= 2) {
+      for (const [st, nt, len] of hook[bar % 4]) keys.note(at(bar, st), 0, nt, len * 0.25 * 0.95, human(76, 10));
+    }
+
+    // --- brass stabs (section B): short hits, with a rising answer every 4th bar
+    if (sectB) {
+      const top = c.keys.slice(1).map((k) => k + 12);
+      for (const st of [0, 6]) for (const k of top) brass.note(at(bar, st), 2, k, 0.35, human(90, 8));
+      if (bar % 4 === 3) {
+        [n('C5'), n('Eb5'), n('F5'), n('G5')].forEach((k, i) => brass.note(at(bar, 10 + i), 2, k, i === 3 ? 0.5 : 0.2, human(84 + i * 4, 6)));
+      }
+    }
+  }
+  save('rap.mid', [meta, drums, bass, keys, brass], BARS * 4);
+}
+
 ballroom();
 lobby();
 musicbox();
+rap();

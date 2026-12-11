@@ -1,6 +1,6 @@
 // Entity defaults and per-type field schemas for the properties panel.
 
-import { DIRS, newId, type Entity, type EntityType } from '../shared/level';
+import { DIRS, NPC_IDS, newId, type Entity, type EntityType } from '../shared/level';
 import { PROPS } from '../shared/props';
 import type { Editor } from './editor';
 
@@ -17,7 +17,7 @@ export interface FieldDef {
   numeric?: boolean; // select whose values are numbers
 }
 
-export const ENTITY_TYPES: EntityType[] = ['door', 'light', 'switch', 'note', 'item', 'prop', 'spawn', 'stairs', 'sound'];
+export const ENTITY_TYPES: EntityType[] = ['door', 'light', 'switch', 'note', 'item', 'prop', 'spawn', 'stairs', 'sound', 'npc'];
 
 export const ENTITY_LABEL: Record<EntityType, string> = {
   door: 'Door',
@@ -29,6 +29,7 @@ export const ENTITY_LABEL: Record<EntityType, string> = {
   spawn: 'Spawn',
   stairs: 'Stairs',
   sound: 'Sound',
+  npc: 'Character',
 };
 
 const common: FieldDef[] = [
@@ -88,6 +89,10 @@ export const ENTITY_FIELDS: Record<EntityType, FieldDef[]> = {
     { key: 'sound', label: 'sound', kind: 'select', options: ['drip', 'clock', 'hum', 'fountain', 'radio', 'wind'] },
     { key: 'radius', label: 'radius (m)', kind: 'number', step: 0.5 },
   ],
+  npc: [
+    { key: 'npcId', label: 'character', kind: 'select', options: NPC_IDS },
+    { key: 'facing', label: 'facing at post', kind: 'select', options: DIRS },
+  ],
 };
 
 export function fieldsFor(type: EntityType): FieldDef[] {
@@ -122,5 +127,7 @@ export function makeEntity(ed: Editor, type: EntityType, x: number, y: number): 
       return { id, type, x, y, floor, w: 2, len: 5, dir: 'N', style: 'carpet' };
     case 'sound':
       return { id, type, x, y, floor, sound: 'drip', radius: 6 };
+    case 'npc':
+      return { id, type, x, y, floor, npcId: NPC_IDS[0], facing: 'S' };
   }
 }

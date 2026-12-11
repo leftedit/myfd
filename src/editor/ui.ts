@@ -903,7 +903,7 @@ export class UI {
   private async loadDemo(): Promise<void> {
     let res: Response;
     try {
-      res = await fetch('/maps/demo.json', { cache: 'no-store' });
+      res = await fetch('maps/demo.json', { cache: 'no-store' });
     } catch {
       this.ed.say('Could not reach /maps/demo.json.', true);
       return;
@@ -943,7 +943,7 @@ export class UI {
       ed.say(`Play-test failed to store map: ${(err as Error).message}`, true);
       return;
     }
-    let url = '/index.html?map=playtest';
+    let url = 'index.html?map=playtest';
     if (spawn) url += `&spawn=${spawn.x},${spawn.y},${spawn.floor}`;
     window.open(url, '_blank');
     ed.say(`Play-test opened${spawn ? ` at ${spawn.x},${spawn.y} (floor ${spawn.floor})` : ''}${errs && !spawn ? ` — ${errs} validation errors` : ''}.`, errs > 0 && !spawn);

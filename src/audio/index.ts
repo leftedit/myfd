@@ -15,11 +15,15 @@ import { Composer } from './composer';
 import { parseMidi, type MidiSong } from './midi';
 import { MUSIC_HALL, REVERBS, impulse } from './reverb';
 import { Sequencer } from './sequencer';
-import { createAmbience, createEmitterLoop, footstep, playSfx, type Loop, type SfxName } from './sfx';
+import {
+  DISTANT_SFX, EXTRA_SFX, createAnyEmitterLoop, playExtraSfx, type EmitterSound, type ExtraSfxName,
+} from './extra';
+import { createAmbience, footstep, playSfx, type BaseSfxName, type Loop } from './sfx';
 import { Synth } from './synth';
 import { gain } from './util';
 
-export type { SfxName } from './sfx';
+export type { EmitterSound } from './extra';
+export type SfxName = BaseSfxName | ExtraSfxName;
 
 const MUSIC_LEVEL = 1.0; // music bus level (the synth itself is fairly quiet)
 const AMB_LEVEL = 0.6;
@@ -36,7 +40,7 @@ interface MusicSlot {
 
 interface EmitterDef {
   id: string;
-  sound: SoundEntity['sound'];
+  sound: EmitterSound;
   x: number;
   y: number;
   z: number;
@@ -47,6 +51,13 @@ interface EmitterState {
   def: EmitterDef;
   panner: PannerNode | null;
   loop: Loop | null;
+  /** Added via addEmitter(): may move, never starved by the nearest-8 rule. */
+  dynamic: boolean;
+  // motion tracking for moving emitters
+  sample?: { x: number; y: number; z: number; t: number };
+  speed: number;
+  doppler: number;
+  lastMove: number;
 }
 
 type ZoneSpec = { music?: MusicSpec; reverb?: Reverb; ambience?: Ambience };
@@ -74,6 +85,8 @@ export class AudioSystem {
   private sfxBus!: GainNode;
   private ambBus!: GainNode;
   private uiBus!: GainNode;
+  private farIn!: BiquadFilterNode; // "somewhere far off in the building"
+
   private reverbIn!: GainNode;
   private conv: { node: ConvolverNode; gain: GainNode }[] = [];
   private activeConv = 0;
@@ -146,6 +159,14 @@ export class AudioSystem {
     this.ambBus.connect(this.master);
     this.uiBus = gain(ctx, this.volumes.sfx);
     this.uiBus.connect(this.master);
+    // distant path: muffled, mostly reverb
+    this.farIn = ctx.createBiquadFilter();
+    this.farIn.type = 'lowpass';
+    this.farIn.frequency.value = 1800;
+    this.farIn.connect(gain(ctx, 0.25)).connect(this.sfxBus);
+    const farHall = ctx.createConvolver();
+    farHall.buffer = impulse(ctx, REVERBS.hall);
+    this.farIn.connect(farHall).connect(gain(ctx, 0.9)).connect(this.sfxBus);
 
     try {
       await ctx.resume();
@@ -190,14 +211,14 @@ export class AudioSystem {
           if (this.musicKeyCur !== key) return; // superseded while loading
           this.startSlot((ctx, synth) => new Sequencer(ctx, synth, song, true));
         })
-        .catch((e) => console.warn(`[audio] could not load /music/${spec.file}:`, e));
+        .catch((e) => console.warn(`[audio] could not load music/${spec.file}:`, e));
     }
   }
 
   private loadMidi(file: string): Promise<MidiSong> {
     let p = this.midiCache.get(file);
     if (!p) {
-      p = fetch(`/music/${file}`)
+      p = fetch(`music/${file}`) // relative: the game may be served from a subpath
         .then((r) => {
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
           return r.arrayBuffer();
@@ -279,17 +300,21 @@ export class AudioSystem {
   sfx(name: SfxName, pos?: { x: number; y: number; z: number }): void {
     if (!this.live()) return;
     const ctx = this.ctx!;
+    const play = (dest: AudioNode): number =>
+      (EXTRA_SFX as readonly string[]).includes(name)
+        ? playExtraSfx(ctx, dest, name as ExtraSfxName)
+        : playSfx(ctx, dest, name as BaseSfxName);
     if (name === 'inventory') {
-      playSfx(ctx, this.uiBus, name);
+      play(this.uiBus);
       return;
     }
     if (!pos) {
-      playSfx(ctx, this.sfxBus, name);
+      play(DISTANT_SFX.includes(name) ? this.farIn : this.sfxBus);
       return;
     }
     const p = this.makePanner(pos.x, pos.y, pos.z, false);
     p.connect(this.sfxBus);
-    const dur = playSfx(ctx, p, name);
+    const dur = play(p);
     setTimeout(() => p.disconnect(), (dur + 1) * 1000);
   }
 
@@ -320,7 +345,7 @@ export class AudioSystem {
       keep.add(d.id);
       const e = this.emitters.get(d.id);
       if (!e) {
-        this.emitters.set(d.id, { def: { ...d }, panner: null, loop: null });
+        this.emitters.set(d.id, this.newEmitter(d, false));
       } else {
         const changed = e.def.sound !== d.sound || e.def.radius !== d.radius;
         e.def = { ...d };
@@ -329,7 +354,7 @@ export class AudioSystem {
       }
     }
     for (const [id, e] of this.emitters) {
-      if (!keep.has(id)) {
+      if (!keep.has(id) && !e.dynamic) {
         this.deactivate(e);
         this.emitters.delete(id);
       }
@@ -337,12 +362,79 @@ export class AudioSystem {
     this.updateEmitters(true);
   }
 
+  /** Add (or replace) a dynamic emitter that can be moved with moveEmitter(). */
+  addEmitter(d: EmitterDef): void {
+    const e = this.emitters.get(d.id);
+    if (e) {
+      const changed = e.def.sound !== d.sound || e.def.radius !== d.radius;
+      e.def = { ...d };
+      e.dynamic = true;
+      if (changed) this.deactivate(e);
+      else if (e.panner) this.placePanner(e);
+    } else {
+      this.emitters.set(d.id, this.newEmitter(d, true));
+    }
+    this.updateEmitters(true);
+  }
+
+  /** Move an emitter; the panner glides there. Speed/doppler are derived from successive moves. */
+  moveEmitter(id: string, x: number, y: number, z: number): void {
+    const e = this.emitters.get(id);
+    if (!e) return;
+    e.def.x = x;
+    e.def.y = y;
+    e.def.z = z;
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const s = e.sample;
+    if (!s) {
+      e.sample = { x, y, z, t: now };
+    } else if (now - s.t >= 0.05) {
+      const dt = now - s.t;
+      const L = this.listener;
+      const inst = Math.hypot(x - s.x, y - s.y, z - s.z) / dt;
+      e.speed = Math.min(60, e.speed * 0.5 + inst * 0.5);
+      const vr = (Math.hypot(x - L.x, y - L.y, z - L.z) - Math.hypot(s.x - L.x, s.y - L.y, s.z - L.z)) / dt;
+      e.doppler = 343 / (343 + Math.max(-150, Math.min(150, vr)));
+      e.sample = { x, y, z, t: now };
+      if (inst > 0.01) e.lastMove = now;
+      e.loop?.setMotion?.(e.speed, e.doppler);
+    }
+    if (e.panner) this.placePanner(e);
+  }
+
+  removeEmitter(id: string): void {
+    const e = this.emitters.get(id);
+    if (!e) return;
+    this.deactivate(e);
+    this.emitters.delete(id);
+  }
+
+  private newEmitter(d: EmitterDef, dynamic: boolean): EmitterState {
+    return { def: { ...d }, panner: null, loop: null, dynamic, speed: 0, doppler: 1, lastMove: -1 };
+  }
+
+  private placePanner(e: EmitterState): void {
+    const p = e.panner;
+    if (!p || !this.ctx) return;
+    const { x, y, z } = e.def;
+    if (e.dynamic && p.positionX) {
+      const now = this.ctx.currentTime;
+      p.positionX.setTargetAtTime(x, now, 0.08);
+      p.positionY.setTargetAtTime(y, now, 0.08);
+      p.positionZ.setTargetAtTime(z, now, 0.08);
+    } else {
+      setPos(p, x, y, z);
+    }
+  }
+
   private activate(e: EmitterState): void {
     if (e.loop || !this.ctx) return;
     const d = e.def;
     e.panner = this.makePanner(d.x, d.y, d.z, true, d.radius);
     e.panner.connect(this.sfxBus);
-    e.loop = createEmitterLoop(this.ctx, e.panner, d.sound);
+    e.loop = createAnyEmitterLoop(this.ctx, e.panner, d.sound);
+    if (e.dynamic) e.loop.setMotion?.(e.speed, e.doppler);
   }
 
   private deactivate(e: EmitterState): void {
@@ -366,8 +458,9 @@ export class AudioSystem {
       const d = Math.hypot(e.def.x - L.x, e.def.y - L.y, e.def.z - L.z);
       // hysteresis: start inside radius+1, stop beyond radius+3
       const limit = e.def.radius + (e.loop ? 3 : 1);
-      if (d < limit) near.push({ e, d });
-      else this.deactivate(e);
+      if (d >= limit) this.deactivate(e);
+      else if (e.dynamic) this.activate(e); // dynamic emitters always run within range
+      else near.push({ e, d });
     }
     near.sort((a, b) => a.d - b.d);
     near.forEach(({ e }, i) => (i < MAX_EMITTERS ? this.activate(e) : this.deactivate(e)));
@@ -425,7 +518,15 @@ export class AudioSystem {
     if (!ctx || ctx.state !== 'running') return;
     const now = ctx.currentTime;
     this.bed?.tick(now);
-    for (const e of this.emitters.values()) e.loop?.tick(now);
+    for (const e of this.emitters.values()) {
+      // a moving emitter that hasn't moved for a while has stopped
+      if (e.dynamic && e.speed > 0 && now - e.lastMove > 0.4) {
+        e.speed = 0;
+        e.doppler = 1;
+        e.loop?.setMotion?.(0, 1);
+      }
+      e.loop?.tick(now);
+    }
   }
 }
 
