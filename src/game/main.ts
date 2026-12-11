@@ -41,6 +41,10 @@ async function boot() {
   const game = new Game(level, ui, parseSpawn());
   game.frame();
   ui.setReady();
+  ui.setTitleSaves(Game.readSlots(), (i) => {
+    game.start();
+    game.loadFrom(i);
+  });
   document.addEventListener(
     'click',
     () => {

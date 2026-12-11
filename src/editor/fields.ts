@@ -69,7 +69,7 @@ export const ENTITY_FIELDS: Record<EntityType, FieldDef[]> = {
   item: [
     { key: 'itemId', label: 'itemId', kind: 'text' },
     { key: 'name', label: 'name', kind: 'text' },
-    { key: 'model', label: 'model', kind: 'select', options: ['key', 'book', 'photo', 'lighter', 'generic'] },
+    { key: 'model', label: 'model', kind: 'select', options: ['key', 'book', 'photo', 'lighter', 'flyer', 'ticket', 'generic'] },
     { key: 'height', label: 'height (m)', kind: 'number', step: 0.01, optional: true },
     { key: 'description', label: 'description', kind: 'textarea' },
   ],

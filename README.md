@@ -24,6 +24,13 @@ npm run dev
 | Click / E | use, open, read, take |
 | Tab | inventory (double-click an item to examine it) |
 | F | break wind (people nearby will comment) |
+
+### Saving, golden tickets and mini-games
+
+- **Save / load:** Esc → *Save game* or *Load game*. Type your name and pick one of 3 slots; each slot shows your name and when you saved. Saved games are also offered on the title screen. Saves live in the browser (localStorage), so they belong to that browser on that computer.
+- **Golden tickets:** shown top right. Each mini-game pays out one ticket the first time you beat it. They will unlock further games and surprises.
+- **Escargot Escape (snail maze):** enter the hedge maze and turn right to find the snail flyer. Five rounds against the clock; arrows/WASD to crawl, Esc to quit. Double-click the flyer in your inventory to play again. Code: `src/game/minigames/snail.ts`.
+- **SUPER BILLIARDZ! (pool):** in the Billiard Room, click the white cue ball on the table. Nine-ball, clear the table: always hit the lowest ball first; fouls put the potted balls back. Mouse aims (Shift for fine aim, wheel to zoom); hold the left button, pull the mouse back and push it forward to strike, or hold Space for power. WASD places the cue ball when it's in hand; G guides, V overhead view, R re-rack, Esc quit. A bar jukebox plays original blues and rock (J next song, M music on/off; code in `src/game/minigames/jukebox.ts`). The hotel's own sounds are silenced during mini-games. Clear a rack for a golden ticket. Code: `src/game/minigames/pool.ts`.
 | Esc | pause / settings |
 | F2 | cycle resolution (320×240 → 640×480 → 1024×768 → native) |
 | F3 | debug overlay (fps, position, zone) |

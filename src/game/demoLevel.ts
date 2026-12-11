@@ -217,6 +217,9 @@ export function buildDemoLevel(): Level {
   b.floor(0, 15, 31, 15, 46, PAVING);
   b.floor(0, 15, 46, 29, 46, PAVING);
   b.zone('The Hedge Maze', 0, 4, 8, 26, 30, mood('maze'), 'outdoor', 'garden');
+  // Just inside the entrance, turn right: a flyer cut in the shape of a snail.
+  b.item(0, 17, 29, 'snail_flyer', 'Snail flyer',
+    'A flyer cut in the shape of a snail. "ESCARGOT ESCAPE — five mazes, one snail, not much time. Beat all five for a GOLDEN TICKET!" Double-click to play.', 'flyer');
 
   // ------------------------------------------------------------------ gardens (east & north)
   b.floor(0, 96, 46, 116, 46, PAVING);

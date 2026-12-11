@@ -66,7 +66,7 @@ export interface ItemEntity extends EntityBase {
   itemId: string; // e.g. 'key_room12'
   name: string;
   description: string;
-  model: 'key' | 'book' | 'photo' | 'lighter' | 'generic';
+  model: 'key' | 'book' | 'photo' | 'lighter' | 'flyer' | 'ticket' | 'generic';
   height?: number;
 }
 

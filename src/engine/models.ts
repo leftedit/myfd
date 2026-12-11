@@ -239,6 +239,7 @@ const PROPS_BUILD: Record<string, PropFn> = {
     const balls = ['#c01818', '#c01818', '#c01818', '#e8d020', '#1a1a1a', '#2a5ac0', '#f0f0f0'];
     balls.forEach((c, i) => p.sphere('flat', c, w / 2 - 0.2 + (i % 4) * 0.08, 0.85, h / 2 - 0.4 + Math.floor(i / 4) * 0.08 + (i === 6 ? 0.9 : 0), 0.03, 1, 6));
     p.box(WOOD, '#c8a060', w / 2 + 0.2, 0.85, h / 2 + 0.2, 0.02, 0.02, 1.4, 0.4); // cue
+    p.hotspot(w / 2 - 0.04, 0.86, h / 2 + 0.58, 0.22, 0.2, 0.22); // the cue ball: click to play
     p.collide(0.25, 0, 0.25, w - 0.25, 0.9, h - 0.25);
   },
   painting(p, _w, _h, v) {
@@ -664,6 +665,23 @@ export function buildItem(model: string): THREE.Group {
       break;
     case 'lighter':
       p.box('metal', '#ffffff', 0, 0.03, 0, 0.04, 0.06, 0.015);
+      break;
+    case 'flyer':
+      // A paper flyer die-cut in the shape of a snail: spiral shell, green foot, eye stalks
+      p.cyl('flat', '#e030c8', -0.03, 0.003, 0, 0.11, 0.11, 0.004, 16);
+      p.cyl('flat', '#f8e020', -0.035, 0.006, 0.005, 0.075, 0.075, 0.004, 14);
+      p.cyl('flat', '#30d8e8', -0.04, 0.009, 0.01, 0.042, 0.042, 0.004, 12);
+      p.cyl('flat', '#f08020', -0.042, 0.012, 0.012, 0.016, 0.016, 0.004, 8);
+      p.box('flat', '#30b830', 0.02, 0.002, 0.1, 0.3, 0.004, 0.05); // foot
+      p.box('flat', '#30b830', 0.15, 0.002, 0.055, 0.06, 0.004, 0.07); // head
+      p.box('flat', '#30b830', 0.15, 0.002, -0.01, 0.012, 0.004, 0.08); // eye stalks
+      p.box('flat', '#30b830', 0.18, 0.002, 0.0, 0.012, 0.004, 0.065);
+      p.box('flat', '#101010', 0.15, 0.003, -0.05, 0.02, 0.004, 0.02);
+      p.box('flat', '#101010', 0.18, 0.003, -0.035, 0.02, 0.004, 0.02);
+      break;
+    case 'ticket':
+      p.box('metal', '#f2c335', 0, 0.002, 0, 0.18, 0.004, 0.08);
+      p.box('flat', '#8a5a00', -0.05, 0.005, 0, 0.004, 0.002, 0.07);
       break;
     default:
       p.box('flat', '#8a6a4a', 0, 0.05, 0, 0.1, 0.1, 0.1);

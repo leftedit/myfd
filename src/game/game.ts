@@ -24,7 +24,9 @@ import { buildLevel } from '../engine/builder';
 import { buildStairRails, buildProp, propVariant, PropDoorSpec, buildDoorPanel, buildLightFixture, buildSwitchPlate, buildNote, buildItem } from '../engine/models';
 import { skyTexture } from '../engine/textures';
 import { Player, InputState } from '../engine/player';
-import { UI, InvItem, CursorKind } from './ui';
+import { UI, InvItem, CursorKind, SaveSlotInfo, slotLabel } from './ui';
+import { SnailGame } from './minigames/snail';
+import { PoolGame } from './minigames/pool';
 import { AudioSystem } from '../audio/index';
 import { NavGrid } from '../engine/nav';
 import { Npc } from './npc';
@@ -52,6 +54,7 @@ interface DoorRT {
   hinge: THREE.Vector3;
   width: number;
   inward?: THREE.Vector3; // prop doors (cubicles) always swing this way
+  partner?: DoorRT; // the other leaf of a pair of double doors
 }
 
 interface LightRT {
@@ -87,6 +90,11 @@ export class Game {
   private lights: LightRT[] = [];
   private targets: THREE.Object3D[] = [];
   private inventory: InvItem[] = [];
+  private itemObjs = new Map<string, THREE.Object3D>();
+  private taken = new Set<string>(); // item entity ids picked up
+  private tickets = 0;
+  private ticketsWon = new Set<string>(); // which games have paid out
+  private minigame: { close(): void } | null = null;
   private keys = new Set<string>();
   private input: InputState = { forward: 0, strafe: 0, run: false, crouch: false };
   private down = new Set<string>();
@@ -135,6 +143,7 @@ export class Game {
       this.audio.footstep(this.world.surfaceType(p.x, p.z, p.y), running);
     };
     ui.onResume = () => this.lock();
+    ui.onSaveMenu = (mode) => this.openSlots(mode);
     ui.onSettings = (s) => {
       if (s.resolution) { this.resolution = s.resolution; this.resize(); }
       if (s.sensitivity !== undefined) this.sensitivity = s.sensitivity;
@@ -244,6 +253,7 @@ export class Game {
           const hit = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.2, 0.35), new THREE.MeshBasicMaterial({ visible: false }));
           it.add(hit);
           this.markInteract(it, { kind: 'item', e, obj: it });
+          this.itemObjs.set(e.id, it);
           break;
         }
         case 'sound':
@@ -279,12 +289,12 @@ export class Game {
         isDoorOpen: (d) => (this.doorRT.get(d)?.target ?? 0) !== 0,
         openDoor: (d, from) => {
           const rt = this.doorRT.get(d);
-          if (rt && !rt.locked && rt.target === 0) this.swingOpen(rt, from);
+          if (rt && !rt.locked && rt.target === 0) this.openDoors(rt, from);
         },
         closeDoor: (d) => {
           const rt = this.doorRT.get(d);
-          if (!rt || rt.target === 0) return true;
-          return this.swingShut(rt);
+          if (!rt || (rt.target === 0 && (!rt.partner || rt.partner.target === 0))) return true;
+          return this.shutDoors(rt);
         },
         say: (name, line) => {
           if (!this.talk) this.ui.say(name, line);
@@ -306,13 +316,25 @@ export class Game {
     }
   }
 
+  /** Two doors side by side (same floor, axis and style) make a pair of double doors. */
+  private doorAt(f: number, x: number, y: number, axis: DoorEntity['axis'], style: DoorEntity['style']): DoorEntity | undefined {
+    return this.level.entities.find(
+      (o): o is DoorEntity => o.type === 'door' && o.floor === f && o.x === x && o.y === y && o.axis === axis && o.style === style,
+    );
+  }
+
   private buildDoor(e: DoorEntity, base: number) {
     const { mesh, height } = buildDoorPanel(e.style);
     const pivot = new THREE.Group();
+    // The second leaf of a pair hinges on its far edge and is mirrored, so the two meet in the middle.
+    const left = e.style !== 'cubicle' && (e.axis === 'x' ? this.doorAt(e.floor, e.x - 1, e.y, 'x', e.style) : this.doorAt(e.floor, e.x, e.y - 1, 'y', e.style));
+    const mirrored = !!left;
     const hinge =
-      e.axis === 'x' ? new THREE.Vector3(e.x + 0.01, base, e.y + 0.5) : new THREE.Vector3(e.x + 0.5, base, e.y + 0.01);
+      e.axis === 'x'
+        ? new THREE.Vector3(e.x + (mirrored ? 0.99 : 0.01), base, e.y + 0.5)
+        : new THREE.Vector3(e.x + 0.5, base, e.y + (mirrored ? 0.99 : 0.01));
     pivot.position.copy(hinge);
-    const baseRot = e.axis === 'x' ? 0 : -Math.PI / 2;
+    const baseRot = (e.axis === 'x' ? 0 : -Math.PI / 2) + (mirrored ? Math.PI : 0);
     pivot.rotation.y = baseRot;
     pivot.add(mesh);
     this.scene.add(pivot);
@@ -324,11 +346,19 @@ export class Game {
     this.world.addBox(box);
     const rt: DoorRT = { e, pivot, box, baseRot, angle: 0, target: 0, locked: e.locked, hinge, width: 1 };
     if (e.open) {
-      rt.angle = rt.target = -Math.PI / 2 * 0.92;
+      rt.angle = rt.target = (mirrored ? 1 : -1) * (Math.PI / 2) * 0.92; // both leaves open to the same side
       box.enabled = false;
+      pivot.rotation.y = baseRot + rt.angle;
     }
     this.doors.push(rt);
     this.doorRT.set(e, rt);
+    // Link the pair whichever leaf was built first
+    const right = e.style !== 'cubicle' && (e.axis === 'x' ? this.doorAt(e.floor, e.x + 1, e.y, 'x', e.style) : this.doorAt(e.floor, e.x, e.y + 1, 'y', e.style));
+    const other = (left && this.doorRT.get(left)) || (right && this.doorRT.get(right));
+    if (other) {
+      rt.partner = other;
+      other.partner = rt;
+    }
     this.markInteract(pivot, { kind: 'door', door: rt });
   }
 
@@ -414,7 +444,10 @@ export class Game {
   // ---------------------------------------------------------------- input
   private lock() {
     this.ui.showPause(false);
-    this.renderer.domElement.requestPointerLock()?.catch?.(() => {});
+    this.renderer.domElement.requestPointerLock()?.catch?.(() => {
+      // e.g. no user gesture (leaving a mini-game with Esc): fall back to the pause menu
+      if (this.started && !this.ui.openOverlay) this.ui.showPause(true);
+    });
   }
 
   private get locked() {
@@ -454,8 +487,9 @@ export class Game {
       if (!this.ui.openOverlay) this.ui.showPause(true);
     });
     window.addEventListener('keydown', (e) => {
+      if (e.target instanceof HTMLInputElement) return; // typing a save name
       if (e.code === 'Tab' || e.code === 'F2' || e.code === 'F3') e.preventDefault();
-      if (!this.started) return;
+      if (!this.started || this.minigame) return;
       this.down.add(e.code);
       if (e.repeat) return;
       const ov = this.ui.openOverlay;
@@ -545,6 +579,7 @@ export class Game {
       case 'switch':
         return { cursor: 'hand', text: 'Light switch' };
       case 'flush':
+        if (it.e.model === 'billiards') return { cursor: 'hand', text: 'Cue ball: play SUPER BILLIARDZ!' };
         return { cursor: 'hand', text: it.e.model === 'urinal' ? 'Flush the urinal' : 'Flush the toilet' };
       case 'npc':
         return it.npc.talks
@@ -582,6 +617,7 @@ export class Game {
         return;
       }
       case 'flush':
+        if (it.e.model === 'billiards') return this.launchPool();
         return this.flush(it.e, it.pos);
       case 'switch':
         return this.toggleGroup(it.e.group, new THREE.Vector3(it.e.x + 0.5, floorBase(it.e.floor) + 1.3, it.e.y + 0.5));
@@ -593,9 +629,15 @@ export class Game {
         const e = it.e;
         this.scene.remove(it.obj);
         this.targets = this.targets.filter((t) => t !== it.obj);
+        this.taken.add(e.id);
         this.inventory.push({ id: e.itemId, name: e.name, description: e.description, model: e.model });
         this.keys.add(e.itemId);
         this.audio.sfx('pickup');
+        if (e.model === 'flyer') {
+          this.ui.message(`You pick up the ${e.name}. It smells faintly of cartridge dust...`);
+          setTimeout(() => this.launchSnail(), 900);
+          return;
+        }
         this.ui.message(`You take the ${e.name}.`);
         return;
       }
@@ -636,6 +678,7 @@ export class Game {
     if (d.locked) {
       if (d.e.keyId && this.keys.has(d.e.keyId)) {
         d.locked = false;
+        if (d.partner) d.partner.locked = false;
         this.audio.sfx('unlock', pos);
         const key = this.inventory.find((i) => i.id === d.e.keyId);
         this.ui.message(`You unlock the door with the ${key?.name ?? "key"}.`);
@@ -645,16 +688,42 @@ export class Game {
       this.ui.message(d.e.message || (d.e.style === 'gate' ? 'The gate is chained shut.' : 'It\'s locked.'));
       return;
     }
-    if (d.target === 0) this.swingOpen(d, { x: this.player.pos.x, z: this.player.pos.z });
-    else this.swingShut(d);
+    if (d.target === 0) this.openDoors(d, { x: this.player.pos.x, z: this.player.pos.z });
+    else this.shutDoors(d);
+  }
+
+  /** Open a door, and its twin if it is one of a pair: both swing the same way, away from you. */
+  private openDoors(d: DoorRT, from: { x: number; z: number }) {
+    this.swingOpen(d, from);
+    const p = d.partner;
+    if (p && !p.locked) {
+      p.target = 0; // re-aim even if it was already open the other way
+      this.swingOpen(p, from, true);
+    }
+  }
+
+  /** Shut a door (and its twin) unless someone is standing in the way of either leaf. */
+  private shutDoors(d: DoorRT): boolean {
+    const p = d.partner;
+    if (!this.doorClear(d) || (p && !this.doorClear(p))) return false;
+    if (d.target !== 0) this.swingShut(d);
+    if (p && p.target !== 0) this.swingShut(p, true);
+    return true;
+  }
+
+  private doorClear(d: DoorRT): boolean {
+    const b = d.box;
+    const hits = (x: number, z: number, r: number) => x + r > b.minX && x - r < b.maxX && z + r > b.minZ && z - r < b.maxZ;
+    const p = this.player.pos;
+    return !hits(p.x, p.z, 0.3) && !this.npcs.some((n) => hits(n.pos.x, n.pos.z, 0.3));
   }
 
   /** Open a door away from whoever is opening it. */
-  private swingOpen(d: DoorRT, from: { x: number; z: number }) {
+  private swingOpen(d: DoorRT, from: { x: number; z: number }, quiet = false) {
     const sign = d.inward ? this.swingSign(d, d.inward, true) : this.swingSign(d, from, false);
     d.target = sign * (Math.PI / 2) * (d.inward ? 0.85 : 0.92);
     d.box.enabled = false;
-    this.audio.sfx('door_open', d.hinge.clone().add(new THREE.Vector3(0.5, 1.2, 0.5)));
+    if (!quiet) this.audio.sfx('door_open', d.hinge.clone().add(new THREE.Vector3(0.5, 1.2, 0.5)));
   }
 
   /** Swing direction that moves the door towards (or away from) a point. */
@@ -666,15 +735,11 @@ export class Game {
   }
 
   /** Close a door unless the player or a character is standing in it. */
-  private swingShut(d: DoorRT): boolean {
-    const b = d.box;
-    const hits = (x: number, z: number, r: number) => x + r > b.minX && x - r < b.maxX && z + r > b.minZ && z - r < b.maxZ;
-    const p = this.player.pos;
-    if (hits(p.x, p.z, 0.3)) return false;
-    if (this.npcs.some((n) => hits(n.pos.x, n.pos.z, 0.3))) return false;
+  private swingShut(d: DoorRT, quiet = false): boolean {
+    if (!this.doorClear(d)) return false;
     d.target = 0;
     d.box.enabled = true;
-    this.audio.sfx('door_close', d.hinge.clone().add(new THREE.Vector3(0.5, 1.2, 0.5)));
+    if (!quiet) this.audio.sfx('door_close', d.hinge.clone().add(new THREE.Vector3(0.5, 1.2, 0.5)));
     return true;
   }
 
@@ -687,6 +752,172 @@ export class Game {
     this.flushReady.set(e, now + 4);
     this.playSfx('flush', pos);
     if (Math.random() < 0.35) this.ui.message(pickOne(FLUSH_LINES));
+  }
+
+  // ---------------------------------------------------------------- mini-games & golden tickets
+
+  launchSnail() {
+    this.launchMinigame((opts) => new SnailGame(this.ui.root, opts), 'snail', 'Escargot Escape', (done) =>
+      done ? 'You fold the snail flyer away, feeling smug.' : 'You put the snail flyer back in your pocket.');
+  }
+
+  launchPool() {
+    this.launchMinigame((opts) => new PoolGame(this.ui.root, opts), 'pool', 'Super Billiardz', (done) =>
+      done ? 'You rack the cue with a flourish. Nobody saw. Typical.' : 'You put the cue back in the rack.');
+  }
+
+  private launchMinigame(
+    make: (opts: { audio: { ctx: AudioContext; dest: AudioNode } | null; onComplete(): boolean; onExit(r: { completed: boolean }): void }) => { close(): void },
+    id: string,
+    title: string,
+    farewell: (completed: boolean) => string,
+  ) {
+    if (this.minigame) return;
+    if (this.talk) this.endDialogue();
+    this.pianoAt = null;
+    this.exitLockForUI();
+    this.ui.openOverlay = 'minigame';
+    this.ui.setCursorVisible(false);
+    this.down.clear();
+    this.minigame = make({
+      audio: this.audio.beginMinigame(),
+      onComplete: () => this.awardTicket(id, title),
+      onExit: ({ completed }) => {
+        this.minigame = null;
+        this.audio.endMinigame();
+        this.ui.openOverlay = null;
+        this.ui.setCursorVisible(true);
+        this.lock();
+        this.ui.message(farewell(completed));
+      },
+    });
+  }
+
+  /** Give one golden ticket the first time a game is beaten. Returns true if it was new. */
+  private awardTicket(game: string, from: string): boolean {
+    if (this.ticketsWon.has(game)) return false;
+    this.ticketsWon.add(game);
+    this.tickets++;
+    this.inventory.push({
+      id: `ticket_${game}`,
+      name: 'Golden ticket',
+      description: `A golden ticket, won at ${from}. It says ADMIT ONE. Admit one to what, it doesn't say. Yet.`,
+      model: 'ticket',
+    });
+    this.ui.setTickets(this.tickets);
+    this.ui.flashTickets();
+    return true;
+  }
+
+  // ---------------------------------------------------------------- save / load (3 slots)
+
+  private static SLOT_KEY = (i: number) => `myfd.save.${i}`;
+
+  static readSlots(): (SaveSlotInfo | null)[] {
+    return [0, 1, 2].map((i) => {
+      try {
+        const s = localStorage.getItem(Game.SLOT_KEY(i));
+        if (!s) return null;
+        const d = JSON.parse(s);
+        return { name: d.name, savedAt: d.savedAt };
+      } catch {
+        return null;
+      }
+    });
+  }
+
+  private openSlots(mode: 'save' | 'load') {
+    const name = localStorage.getItem('myfd.player') ?? '';
+    this.ui.showSlots(mode, Game.readSlots(), name, (i, nm) => {
+      if (mode === 'save') {
+        const info = this.saveTo(i, nm);
+        this.ui.hideSlots();
+        this.ui.message(`Game saved: ${slotLabel(info)}`);
+      } else {
+        this.ui.hideSlots();
+        this.loadFrom(i);
+        this.lock();
+      }
+    }, () => {});
+  }
+
+  saveTo(i: number, name: string): SaveSlotInfo {
+    const p = this.player;
+    const info: SaveSlotInfo = { name, savedAt: new Date().toISOString() };
+    const data = {
+      v: 1,
+      ...info,
+      level: this.level.name,
+      player: { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, pitch: p.pitch },
+      inventory: this.inventory,
+      keys: [...this.keys],
+      taken: [...this.taken],
+      doors: this.doors.map((d) => [d.locked ? 1 : 0, d.target]),
+      lights: this.lights.map((l) => (l.bl.on ? 1 : 0)),
+      tickets: this.tickets,
+      ticketsWon: [...this.ticketsWon],
+      drunk: this.drunk,
+    };
+    localStorage.setItem(Game.SLOT_KEY(i), JSON.stringify(data));
+    localStorage.setItem('myfd.player', name);
+    return info;
+  }
+
+  loadFrom(i: number): boolean {
+    const raw = localStorage.getItem(Game.SLOT_KEY(i));
+    if (!raw) return false;
+    const d = JSON.parse(raw);
+    if (d.level !== this.level.name) {
+      this.ui.message(`That save is for a different map ("${d.level}").`);
+      return false;
+    }
+    if (this.talk) this.endDialogue();
+    if (this.pianoAt) {
+      this.audio.stopPiano();
+      this.pianoAt = null;
+    }
+    const p = this.player;
+    p.pos.set(d.player.x, d.player.y, d.player.z);
+    p.yaw = d.player.yaw;
+    p.pitch = d.player.pitch;
+    p.vel.set(0, 0, 0);
+    this.inventory = d.inventory;
+    this.keys = new Set(d.keys);
+    this.taken = new Set(d.taken);
+    for (const [id, obj] of this.itemObjs) {
+      const gone = this.taken.has(id);
+      const inScene = !!obj.parent;
+      if (gone && inScene) {
+        this.scene.remove(obj);
+        this.targets = this.targets.filter((t) => t !== obj);
+      } else if (!gone && !inScene) {
+        this.scene.add(obj);
+        this.targets.push(obj);
+      }
+    }
+    (d.doors as [number, number][]).forEach(([locked, target], k) => {
+      const door = this.doors[k];
+      if (!door) return;
+      door.locked = !!locked;
+      door.target = door.angle = target;
+      door.pivot.rotation.y = door.baseRot + target;
+      door.box.enabled = target === 0;
+    });
+    (d.lights as number[]).forEach((on, k) => {
+      const rt = this.lights[k];
+      if (!rt || rt.bl.on === !!on) return;
+      rt.bl.on = !!on;
+      this.baker.setLightLevel(rt.bl, on ? 1 : 0);
+      this.updateGlow(rt);
+    });
+    this.tickets = d.tickets ?? 0;
+    this.ticketsWon = new Set(d.ticketsWon ?? []);
+    this.drunk = d.drunk ?? 0;
+    this.ui.setTickets(this.tickets);
+    this.zone = undefined;
+    this.updateZone();
+    this.ui.message(`Welcome back, ${d.name}.`);
+    return true;
   }
 
   private pianoAt: PropEntity | null = null;
@@ -910,6 +1141,11 @@ export class Game {
     this.exitLockForUI();
     this.audio.sfx('inventory');
     this.ui.showInventory(this.inventory, (it) => {
+      if (it.model === 'flyer') {
+        this.ui.closeOverlay();
+        this.launchSnail();
+        return;
+      }
       this.ui.showInspect(buildItem(it.model), it.name, it.description);
     });
   }
@@ -958,6 +1194,7 @@ export class Game {
 
   // ---------------------------------------------------------------- loop
   start() {
+    if (this.started) return;
     this.started = true;
     this.ui.hideTitle();
     this.audio.init().then(() => {
@@ -996,7 +1233,7 @@ export class Game {
         this.input.strafe = Math.max(-1, Math.min(1, this.input.strafe + Math.sin(this.time * 1.3) * 0.7 * Math.min(1, this.drunk)));
       }
       if (!this.ui.openOverlay) this.player.update(dt, this.input);
-      this.updateEvents(dt);
+      if (!this.minigame) this.updateEvents(dt); // no UFOs or babies while you play
     }
     this.player.applyCamera(this.camera);
     if (this.drunk > 0.01) {
@@ -1069,7 +1306,7 @@ export class Game {
     }
     if (this.audio.ready) this.audio.updateListener(this.camera.position.x, this.camera.position.y, this.camera.position.z, this.player.yaw);
 
-    this.renderer.render(this.scene, this.camera);
+    if (!this.minigame) this.renderer.render(this.scene, this.camera); // the mini-game covers the screen
     this.ui.tickInspect(dt);
 
     this.fpsAcc += dt;

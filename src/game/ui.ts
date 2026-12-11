@@ -16,6 +16,19 @@ const ICONS: Record<CursorKind, string> = {
   locked: `<svg viewBox="0 0 32 32"><rect x="8" y="14" width="16" height="13" rx="2" fill="#e8dcc0" stroke="#3a2a12"/><path d="M11 14v-4a5 5 0 0 1 10 0v4" stroke="#e8dcc0" stroke-width="3" fill="none"/></svg>`,
 };
 
+export interface SaveSlotInfo {
+  name: string;
+  savedAt: string; // ISO date
+}
+
+const TICKET_SVG = `<svg viewBox="0 0 40 24"><path d="M2 3h36v6a3 3 0 0 0 0 6v6H2v-6a3 3 0 0 0 0-6z" fill="#f2c335" stroke="#8a5a00" stroke-width="1.5"/><path d="M11 4v16" stroke="#8a5a00" stroke-width="1" stroke-dasharray="2 2"/><text x="25" y="15.5" font-size="7" font-family="Georgia,serif" font-weight="bold" fill="#6a4000" text-anchor="middle">GOLD</text></svg>`;
+
+export function slotLabel(s: SaveSlotInfo): string {
+  const d = new Date(s.savedAt);
+  const when = d.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return `${s.name} — ${when}`;
+}
+
 export interface InvItem {
   id: string;
   name: string;
@@ -46,11 +59,14 @@ export class UI {
   private note = el('div', 'screen hidden');
   private inv = el('div', 'screen hidden');
   private insp = el('div', 'screen hidden');
+  private saves = el('div', 'screen hidden');
+  private tickets = el('div', 'tickets');
   private cursorKind: CursorKind | null = null;
   private zoneTimer = 0;
 
   /** Set when an overlay that blocks play is open. */
-  openOverlay: 'title' | 'pause' | 'note' | 'inventory' | 'inspect' | 'dialogue' | null = 'title';
+  openOverlay: 'title' | 'pause' | 'note' | 'inventory' | 'inspect' | 'dialogue' | 'minigame' | null = 'title';
+  onSaveMenu: (mode: 'save' | 'load') => void = () => {};
   lower!: LowerThird;
   onResume: () => void = () => {};
   onSettings: (s: { resolution?: string; sensitivity?: number; volume?: number; music?: number }) => void = () => {};
@@ -62,8 +78,9 @@ export class UI {
   private inspObj: THREE.Object3D | null = null;
 
   constructor() {
-    this.hud.append(this.cursor, this.prompt, this.zone, this.debug);
-    this.root.append(this.hud, this.title, this.pause, this.note, this.inv, this.insp);
+    this.hud.append(this.cursor, this.prompt, this.zone, this.debug, this.tickets);
+    this.root.append(this.hud, this.title, this.pause, this.note, this.inv, this.insp, this.saves);
+    this.setTickets(0);
     this.lower = new LowerThird(this.root);
     this.setCursor('dot');
     this.title.innerHTML = `<div class="title-card">
@@ -138,16 +155,98 @@ export class UI {
       <label>Mouse sensitivity <input data-k="sensitivity" type="range" min="0.5" max="4" step="0.1" value="1.6"></label>
       <label>Volume <input data-k="volume" type="range" min="0" max="1" step="0.05" value="0.8"></label>
       <label>Music <input data-k="music" type="range" min="0" max="1" step="0.05" value="0.7"></label>
-      <div style="text-align:center;margin-top:14px"><button data-act="resume">Resume</button></div>
+      <div style="text-align:center;margin-top:14px">
+        <button data-act="resume">Resume</button>
+        <button data-act="save">Save game</button>
+        <button data-act="load">Load game</button></div>
       <div class="dismiss">Click Resume or press Esc twice to return</div>
     </div>`;
     this.pause.querySelector('[data-act=resume]')!.addEventListener('click', () => this.onResume());
+    this.pause.querySelector('[data-act=save]')!.addEventListener('click', () => this.onSaveMenu('save'));
+    this.pause.querySelector('[data-act=load]')!.addEventListener('click', () => this.onSaveMenu('load'));
     this.pause.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-k]').forEach((input) => {
       input.addEventListener('input', () => {
         const k = input.dataset.k!;
         this.onSettings({ [k]: k === 'resolution' ? input.value : Number(input.value) });
       });
     });
+  }
+
+  // ---------------- golden tickets -----------------------------------------
+  setTickets(n: number) {
+    this.tickets.innerHTML = `${TICKET_SVG}<span>× ${n}</span>`;
+    this.tickets.title = `${n} golden ticket${n === 1 ? '' : 's'}`;
+    this.tickets.classList.toggle('none', n === 0);
+  }
+
+  flashTickets() {
+    this.tickets.classList.remove('flash');
+    void this.tickets.offsetWidth;
+    this.tickets.classList.add('flash');
+  }
+
+  // ---------------- save slots -----------------------------------------------
+  /** Three save slots. In save mode the player types a name, then picks a slot. */
+  showSlots(mode: 'save' | 'load', slots: (SaveSlotInfo | null)[], defaultName: string, onPick: (i: number, name: string) => void, onBack: () => void) {
+    const rows = slots
+      .map((s, i) => `<button class="slot" data-i="${i}" ${mode === 'load' && !s ? 'disabled' : ''}>
+        <span class="n">${i + 1}</span><span class="l">${s ? esc(slotLabel(s)) : '— empty slot —'}</span></button>`)
+      .join('');
+    this.saves.innerHTML = `<div class="panel menu saves">
+      <h2>${mode === 'save' ? 'SAVE GAME' : 'LOAD GAME'}</h2>
+      ${mode === 'save' ? `<label>Your name <input class="nm" type="text" maxlength="24" value="${esc(defaultName)}" placeholder="Your name"></label>` : ''}
+      <div class="slots">${rows}</div>
+      <div class="msg"></div>
+      <div style="text-align:center;margin-top:10px"><button data-act="back">Back</button></div>
+    </div>`;
+    const nm = this.saves.querySelector<HTMLInputElement>('.nm');
+    const msg = this.saves.querySelector('.msg')!;
+    this.saves.querySelectorAll<HTMLButtonElement>('.slot').forEach((b) =>
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const name = (nm?.value ?? '').trim();
+        if (mode === 'save' && !name) {
+          msg.textContent = 'Type your name first.';
+          nm?.focus();
+          return;
+        }
+        onPick(Number(b.dataset.i), name);
+      }),
+    );
+    this.saves.querySelector('[data-act=back]')!.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.hideSlots();
+      onBack();
+    });
+    this.saves.classList.remove('hidden');
+    nm?.focus();
+    nm?.select();
+  }
+
+  hideSlots() {
+    this.saves.classList.add('hidden');
+  }
+
+  get slotsOpen() {
+    return !this.saves.classList.contains('hidden');
+  }
+
+  /** Title screen: offer saved games under "click to enter". */
+  setTitleSaves(slots: (SaveSlotInfo | null)[], onLoad: (i: number) => void) {
+    const card = this.title.querySelector('.title-card')!;
+    card.querySelector('.title-saves')?.remove();
+    if (!slots.some(Boolean)) return;
+    const box = el('div', 'title-saves');
+    box.innerHTML = `<div class="hdr">or continue a saved game</div>` + slots
+      .map((s, i) => (s ? `<button data-i="${i}">${i + 1}. ${esc(slotLabel(s))}</button>` : ''))
+      .join('');
+    box.querySelectorAll<HTMLButtonElement>('button').forEach((b) =>
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        onLoad(Number(b.dataset.i));
+      }),
+    );
+    card.insertBefore(box, card.querySelector('.controls'));
   }
 
   showPause(show: boolean) {

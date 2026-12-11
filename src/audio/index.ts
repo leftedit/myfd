@@ -541,6 +541,36 @@ export class AudioSystem {
     this.duck(1);
   }
 
+  private mgOut: GainNode | null = null;
+
+  /** Hand a mini-game its own output; the hotel's music and ambience fade right down. */
+  beginMinigame(): { ctx: AudioContext; dest: AudioNode } | null {
+    this.stopPiano();
+    if (!this.live()) return null;
+    const ctx = this.ctx!;
+    // The hotel goes quiet: music, ambience, effects, emitters, footsteps and UI blips
+    this.duck(0);
+    for (const bus of [this.ambBus, this.sfxBus, this.uiBus]) bus.gain.setTargetAtTime(0, ctx.currentTime, 0.15);
+    this.mgOut?.disconnect();
+    this.mgOut = gain(ctx, 1);
+    this.mgOut.connect(this.master);
+    return { ctx, dest: this.mgOut };
+  }
+
+  endMinigame(): void {
+    if (!this.ctx) return;
+    const out = this.mgOut;
+    this.mgOut = null;
+    if (out) {
+      out.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+      setTimeout(() => out.disconnect(), 400);
+    }
+    this.ambBus.gain.setTargetAtTime(AMB_LEVEL * this.volumes.sfx, this.ctx.currentTime, 0.8);
+    this.sfxBus.gain.setTargetAtTime(this.volumes.sfx, this.ctx.currentTime, 0.3);
+    this.uiBus.gain.setTargetAtTime(this.volumes.sfx, this.ctx.currentTime, 0.3);
+    this.duck(1);
+  }
+
   private duck(k: number): void {
     this.musicDuck = k;
     if (!this.ctx) return;

@@ -341,7 +341,7 @@ body {
   white-space: pre-wrap;
 }
 
-.menu button,
+.menu button, .title-saves button,
 .panel button {
   font-family: Georgia, serif;
   background: #3a2e1e;
@@ -351,7 +351,7 @@ body {
   margin: 4px;
   cursor: pointer;
 }
-.menu button:hover,
+.menu button:hover, .title-saves button:hover,
 .panel button:hover {
   background: #4a3a26;
 }
@@ -366,3 +366,104 @@ body {
 .menu input {
   font-family: Georgia, serif;
 }
+
+/* ---------------- golden tickets (top right) */
+.tickets {
+  position: absolute; top: 14px; right: 16px; display: flex; align-items: center; gap: 8px;
+  font: bold 20px Georgia, serif; color: #f2d060; text-shadow: 0 2px 3px #000;
+  background: rgba(10, 8, 4, 0.55); border: 1px solid #8a6a2a; border-radius: 4px; padding: 4px 10px 4px 6px;
+}
+.tickets svg { width: 40px; height: 24px; filter: drop-shadow(0 1px 2px #000); }
+.tickets.none { opacity: 0.45; }
+.tickets.flash { animation: ticketflash 1.6s ease-out 2; }
+@keyframes ticketflash { 0% { transform: scale(1.6); box-shadow: 0 0 30px #f2d060; } 100% { transform: scale(1); box-shadow: none; } }
+
+/* ---------------- save slots */
+.saves .slots { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.saves .slot { display: flex; gap: 12px; align-items: center; text-align: left; padding: 10px 12px; font-size: 16px; }
+.saves .slot .n { font-weight: bold; color: #e8c060; width: 18px; }
+.saves .slot:disabled { opacity: 0.4; cursor: default; }
+.saves input.nm { width: 220px; font-size: 16px; }
+.saves .msg { color: #f08070; min-height: 1.2em; margin-top: 6px; text-align: center; }
+.title-saves { margin: 18px auto 6px; display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: auto; }
+.title-saves .hdr { font-style: italic; color: #b8a888; font-size: 14px; }
+.title-saves button { font-size: 15px; padding: 6px 14px; min-width: 320px; }
+
+/* ---------------- mini-games */
+.minigame {
+  position: absolute; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.94);
+  display: flex; align-items: center; justify-content: center; pointer-events: auto;
+}
+.minigame .mg-bezel {
+  background: linear-gradient(#2a2a30, #141418); border: 2px solid #3a3a44; border-radius: 14px;
+  padding: 18px 18px 10px; box-shadow: 0 0 60px rgba(0, 80, 255, 0.25), inset 0 0 0 4px #0c0c10;
+}
+.minigame canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; background: #000; border: 3px solid #000; }
+.minigame .mg-label { text-align: center; color: #8890a8; font: 12px monospace; letter-spacing: 1px; margin-top: 8px; }
+
+/* ---------------- SUPER BILLIARDZ! (all sizes in em; the wrap's font-size follows its height) */
+.minigame.pool { background: #000; }
+.pool-wrap { position: relative; font-family: 'Arial Black', 'Arial Bold', Arial, sans-serif; color: #fff; overflow: hidden; font-size: 20px; }
+.pool-wrap canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+.pool-top {
+  position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 1.2em;
+  padding: 0.35em 0.8em; background: linear-gradient(#143e72, #0a2240); border-bottom: 0.12em solid #f2c335;
+  box-shadow: 0 0.15em 0.4em rgba(0,0,0,0.6);
+}
+.pool-logo {
+  font-size: 1.2em; font-style: italic; letter-spacing: 0.03em; white-space: nowrap;
+  background: linear-gradient(#fff6a0, #f2a020 60%, #c05010); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0.07em 0.07em 0 #000);
+}
+.pool-stats { display: flex; gap: 0.8em; min-width: 0; flex: 1; justify-content: flex-end; align-items: center; white-space: nowrap; }
+.pool-stats span { display: flex; flex-direction: column; align-items: center; line-height: 1.05; font-size: 0.6em; color: #9fc0ea; letter-spacing: 0.06em; }
+.pool-stats b { font-size: 1.8em; color: #fff36a; text-shadow: 0.06em 0.06em 0 #000; }
+.pool-stats .mode { font-size: 0.7em; color: #fff; align-items: flex-start; }
+.pool-stats .next i {
+  display: inline-block; font-style: normal; font-size: 1.6em; width: 1.35em; height: 1.35em; line-height: 1.35em; text-align: center;
+  border-radius: 50%; color: #000; border: 0.12em solid #fff; box-shadow: 0 0 0.3em #000;
+}
+.pool-stats .next i::before { content: ''; }
+.pool-bottom {
+  position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 1em;
+  padding: 0.4em 0.8em; background: rgba(10, 34, 64, 0.92); border-top: 0.12em solid #f2c335;
+  font: bold 0.72em Arial, sans-serif; color: #e4eefc; letter-spacing: 0.02em;
+}
+.pool-bottom .keys { color: #fff36a; white-space: nowrap; }
+.pool-power { position: absolute; right: 1.2em; top: 22%; width: 1.3em; height: 48%; border: 0.12em solid #fff; background: rgba(0,0,0,0.55); display: none; }
+.pool-power.show { display: block; }
+.pool-power .fill { position: absolute; bottom: 0; left: 0; right: 0; background: linear-gradient(#ff3010, #f2c335 50%, #30d040); }
+.pool-power span { position: absolute; top: 104%; left: 50%; transform: translateX(-50%); font-size: 0.6em; }
+.pool-juke {
+  position: absolute; left: 0.8em; bottom: 2.6em; padding: 0.35em 0.8em; font: bold 0.75em Arial, sans-serif; color: #fff;
+  background: rgba(120, 10, 40, 0.85); border: 0.12em solid #ff5fa0; border-radius: 0.4em; box-shadow: 0 0 0.8em #ff2f80;
+  opacity: 0; transition: opacity 0.4s; pointer-events: none;
+}
+.pool-juke.show { opacity: 1; }
+.pool-juke em { color: #ffd0e4; font-style: normal; font-weight: normal; }
+.pool-msg {
+  position: absolute; left: 0; right: 0; top: 28%; text-align: center; font-size: 2.6em; font-style: italic;
+  color: #fff36a; text-shadow: 0.08em 0.08em 0 #a03000, 0 0 0.4em #000; opacity: 0; transition: opacity 0.2s; pointer-events: none;
+}
+.pool-msg.show { opacity: 1; }
+.pool-msg.bad { color: #ff5040; text-shadow: 0.08em 0.08em 0 #400, 0 0 0.4em #000; }
+.pool-card {
+  position: absolute; inset: 12% 6% 10%; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 0.7em;
+  background: rgba(6, 20, 40, 0.94); border: 0.15em solid #f2c335; box-shadow: 0 0 0 0.25em #0a2240, 0 0 2em #000; text-align: center; padding: 1em;
+}
+.pool-card.show { display: flex; }
+.pool-card .logo3d {
+  font-size: 3em; line-height: 0.95; font-style: italic; transform: skewX(-8deg);
+  background: linear-gradient(#fffbd0, #f2c335 45%, #d06010 55%, #f2a020); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0.04em 0.04em 0 #6a1a00) drop-shadow(0.07em 0.07em 0 #000);
+}
+.pool-card .logo3d.small { font-size: 2.4em; }
+.pool-card .tag { font: italic 1.05em Georgia, serif; color: #d8e4f8; }
+.pool-card .how { font: 0.74em/1.5 Arial, sans-serif; color: #cfe0f8; }
+.pool-card .how b { color: #fff36a; }
+.pool-card .ticket { font-size: 1.3em; color: #f2c335; animation: ticketflash 1.2s ease-out infinite; }
+.pool-card button {
+  font: bold 0.95em 'Arial Black', Arial, sans-serif; padding: 0.45em 1.3em; margin: 0 0.3em; cursor: pointer;
+  background: linear-gradient(#2a6ac0, #123a6a); color: #fff; border: 0.1em solid #f2c335;
+}
+.pool-card button:hover { background: linear-gradient(#3a80e0, #1a4a8a); }
