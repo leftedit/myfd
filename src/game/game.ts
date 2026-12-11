@@ -27,6 +27,7 @@ import { Player, InputState } from '../engine/player';
 import { UI, InvItem, CursorKind, SaveSlotInfo, slotLabel } from './ui';
 import { SnailGame } from './minigames/snail';
 import { PoolGame } from './minigames/pool';
+import { GolfGame } from './minigames/golf';
 import { AudioSystem } from '../audio/index';
 import { NavGrid } from '../engine/nav';
 import { Npc } from './npc';
@@ -580,6 +581,7 @@ export class Game {
         return { cursor: 'hand', text: 'Light switch' };
       case 'flush':
         if (it.e.model === 'billiards') return { cursor: 'hand', text: 'Cue ball: play SUPER BILLIARDZ!' };
+        if (it.e.model === 'fountain') return { cursor: 'hand', text: 'A golf ball in the fountain: play AMAZEBALLS GOLF' };
         return { cursor: 'hand', text: it.e.model === 'urinal' ? 'Flush the urinal' : 'Flush the toilet' };
       case 'npc':
         return it.npc.talks
@@ -618,6 +620,7 @@ export class Game {
       }
       case 'flush':
         if (it.e.model === 'billiards') return this.launchPool();
+        if (it.e.model === 'fountain') return this.launchGolf();
         return this.flush(it.e, it.pos);
       case 'switch':
         return this.toggleGroup(it.e.group, new THREE.Vector3(it.e.x + 0.5, floorBase(it.e.floor) + 1.3, it.e.y + 0.5));
@@ -764,6 +767,11 @@ export class Game {
   launchPool() {
     this.launchMinigame((opts) => new PoolGame(this.ui.root, opts), 'pool', 'Super Billiardz', (done) =>
       done ? 'You rack the cue with a flourish. Nobody saw. Typical.' : 'You put the cue back in the rack.');
+  }
+
+  launchGolf() {
+    this.launchMinigame((opts) => new GolfGame(this.ui.root, opts), 'golf', 'Amazeballs Golf', (done) =>
+      done ? 'You fish the golf ball out of the fountain. Still damp. Still a legend.' : 'You drop the golf ball back in the fountain. Plop.');
   }
 
   private launchMinigame(

@@ -24,6 +24,10 @@ npm run dev
 | Click / E | use, open, read, take |
 | Tab | inventory (double-click an item to examine it) |
 | F | break wind (people nearby will comment) |
+| Esc | pause / settings |
+| F2 | cycle resolution (320×240 → 640×480 → 1024×768 → native) |
+| F3 | debug overlay (fps, position, zone) |
+| ` | noclip (debug) |
 
 ### Saving, golden tickets and mini-games
 
@@ -31,10 +35,7 @@ npm run dev
 - **Golden tickets:** shown top right. Each mini-game pays out one ticket the first time you beat it. They will unlock further games and surprises.
 - **Escargot Escape (snail maze):** enter the hedge maze and turn right to find the snail flyer. Five rounds against the clock; arrows/WASD to crawl, Esc to quit. Double-click the flyer in your inventory to play again. Code: `src/game/minigames/snail.ts`.
 - **SUPER BILLIARDZ! (pool):** in the Billiard Room, click the white cue ball on the table. Nine-ball, clear the table: always hit the lowest ball first; fouls put the potted balls back. Mouse aims (Shift for fine aim, wheel to zoom); hold the left button, pull the mouse back and push it forward to strike, or hold Space for power. WASD places the cue ball when it's in hand; G guides, V overhead view, R re-rack, Esc quit. A bar jukebox plays original blues and rock (J next song, M music on/off; code in `src/game/minigames/jukebox.ts`). The hotel's own sounds are silenced during mini-games. Clear a rack for a golden ticket. Code: `src/game/minigames/pool.ts`.
-| Esc | pause / settings |
-| F2 | cycle resolution (320×240 → 640×480 → 1024×768 → native) |
-| F3 | debug overlay (fps, position, zone) |
-| ` | noclip (debug) |
+- **AMAZEBALLS GOLF:** click the fountain outside the main door (there's a golf ball in the basin). One par-4 hole. A/D or arrows aim (Shift for fine), [ ] or the wheel change club, M hole map, G green grid. Click or Space three times to swing: start, set the power (the pink PIN tick shows roughly what reaches the flag), then stop the marker on the SNAP line; early or late hooks or slices. Wind, trees, bunkers and a pond. Hole out in any number of strokes for a golden ticket. The course is plain real-time 3D; the golfer is rendered once at load with studio lighting and dithered into sprite frames, like the digitised golfers of the era. Code: `src/game/minigames/golf.ts`.
 
 ## Maps
 

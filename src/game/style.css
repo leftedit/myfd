@@ -467,3 +467,88 @@ body {
   background: linear-gradient(#2a6ac0, #123a6a); color: #fff; border: 0.1em solid #f2c335;
 }
 .pool-card button:hover { background: linear-gradient(#3a80e0, #1a4a8a); }
+
+/* ---------------- AMAZEBALLS GOLF (sizes in em; the wrap's font-size follows its height) */
+.minigame.golf { background: #000; }
+.golf-wrap { position: relative; overflow: hidden; font-family: 'Courier New', monospace; color: #fff; user-select: none; }
+.golf-wrap canvas.g3d, .golf-wrap canvas.gover {
+  position: absolute; left: 0; top: 0; width: 100%; height: 80%; image-rendering: pixelated; display: block;
+}
+.golf-wrap canvas.gover { background: transparent !important; box-shadow: none !important; border: 0 !important; }
+.golf-wrap::after {
+  content: attr(data-result); position: absolute; left: 0; right: 0; top: 0.4em; text-align: center; pointer-events: none;
+  font: bold 0.8em 'Courier New', monospace; color: #fff; text-shadow: 0.1em 0.1em 0 #000;
+}
+.golf-panel {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 20%; box-sizing: border-box; padding: 0.35em 0.5em;
+  background: linear-gradient(#b8b8bc, #8a8a90); border-top: 0.15em solid #e8e8ec; color: #fff;
+  display: flex; flex-direction: column; gap: 0.3em;
+}
+.golf-panel .meter {
+  position: relative; height: 1.35em; background: #101820; border: 0.12em solid #fff; box-shadow: inset 0 0 0 0.12em #303840;
+  background-image: linear-gradient(90deg, #2050c0 8%, #20a040 40%, #e0c020 75%, #e03020 92%);
+  background-size: 100% 40%; background-position: 0 50%; background-repeat: no-repeat;
+}
+.golf-panel .meter .snap { position: absolute; top: -0.2em; bottom: -0.2em; width: 0.2em; margin-left: -0.1em; background: #fff; box-shadow: 0 0 0.3em #fff; }
+.golf-panel .meter .marker { position: absolute; top: -0.35em; width: 0; height: 0; margin-left: -0.45em; border: 0.45em solid transparent; border-top: 0.6em solid #ffef40; filter: drop-shadow(0 0 0.15em #000); }
+.golf-panel .meter .powermark { position: absolute; top: 0; bottom: 0; width: 0.2em; margin-left: -0.1em; background: #ff3020; }
+.golf-panel .meter span { position: absolute; top: 50%; transform: translateY(-50%); font: bold 0.6em Arial, sans-serif; color: #fff; text-shadow: 0 0 0.3em #000; }
+.golf-panel .meter .l { left: 0.4em; }
+.golf-panel .meter .r { right: 0.4em; }
+.golf-panel.swinging .meter { box-shadow: 0 0 0.5em #ffef40; }
+.golf-panel .row { display: flex; gap: 0.35em; align-items: stretch; flex: 1; }
+.golf-panel .box {
+  background: #101830; border: 0.12em solid; border-color: #606068 #f0f0f4 #f0f0f4 #606068; padding: 0.15em 0.45em;
+  display: flex; flex-direction: column; justify-content: center; line-height: 1.1; white-space: nowrap;
+}
+.golf-panel .box span { font: bold 0.62em Arial, sans-serif; color: #9cb4e0; letter-spacing: 0.05em; }
+.golf-panel .box b { font: bold 1em 'Courier New', monospace; color: #fff04a; }
+.golf-panel .box.hole b { color: #fff; }
+.golf-panel .box.wind b { display: flex; align-items: center; gap: 0.3em; }
+.golf-panel .box.wind .arrow { font-style: normal; display: inline-block; color: #60d0ff; }
+.golf-panel .box.wind em { font-style: normal; }
+.golf-panel .box.club { flex-direction: row; align-items: center; gap: 0.3em; flex: 1; }
+.golf-panel .box.club > div { display: flex; flex-direction: column; flex: 1; align-items: center; }
+.golf-panel .box.club em { font: 0.62em Arial, sans-serif; color: #c0d0f0; font-style: normal; }
+.golf-panel button {
+  font: bold 0.8em Arial, sans-serif; color: #fff; background: linear-gradient(#5068a8, #203060); cursor: pointer;
+  border: 0.12em solid; border-color: #c0c8f0 #101830 #101830 #c0c8f0; padding: 0.2em 0.5em;
+}
+.golf-panel button:active { border-color: #101830 #c0c8f0 #c0c8f0 #101830; }
+.golf-panel .btns { display: flex; flex-direction: column; gap: 0.2em; }
+.golf-msg {
+  position: absolute; left: 0; right: 0; top: 20%; text-align: center; font: bold italic 2.3em 'Arial Black', Arial, sans-serif;
+  color: #fff04a; text-shadow: 0.07em 0.07em 0 #204010, 0 0 0.4em #000; opacity: 0; transition: opacity 0.25s; pointer-events: none;
+}
+.golf-msg.show { opacity: 1; }
+.golf-msg.bad { color: #ff6040; text-shadow: 0.07em 0.07em 0 #401000, 0 0 0.4em #000; }
+.golf-map {
+  position: absolute; left: 1%; top: 3%; height: 74%; display: none; flex-direction: column; background: #c0c0c4;
+  border: 0.15em solid; border-color: #f0f0f4 #505058 #505058 #f0f0f4; padding: 0.25em;
+}
+.golf-map.show { display: flex; }
+.golf-map canvas { height: calc(100% - 1.4em); image-rendering: pixelated; border: 0.1em solid #505058; }
+.golf-map .cap { font: bold 0.6em Arial, sans-serif; color: #101830; text-align: center; padding-top: 0.3em; }
+.golf-map .cap span { font-weight: normal; }
+.golf-card {
+  position: absolute; inset: 8% 10% 26%; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 0.7em;
+  text-align: center; padding: 1em; background: rgba(16, 40, 20, 0.93); border: 0.18em solid #fff04a; box-shadow: 0 0 0 0.25em #204010, 0 0 2em #000;
+}
+.golf-card.show { display: flex; }
+.golf-card .logo {
+  font: italic 900 3em/0.95 'Arial Black', Arial, sans-serif; letter-spacing: 0.02em;
+  background: linear-gradient(#ffffff, #b0f060 45%, #208020 55%, #60d040); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0.05em 0.05em 0 #0a2a08) drop-shadow(0.08em 0.08em 0 #000);
+}
+.golf-card .logo span { font-size: 1.35em; letter-spacing: 0.25em; }
+.golf-card .logo.small { font-size: 2.4em; }
+.golf-card .sub { font: italic 1em Georgia, serif; color: #e0f0d0; }
+.golf-card .how { font: 0.72em/1.6 Arial, sans-serif; color: #d0e8c8; }
+.golf-card .how b { color: #fff04a; }
+.golf-card .ticket { font: bold 0.95em 'Arial Black', Arial, sans-serif; color: #f2c335; animation: ticketflash 1.2s ease-out infinite; }
+.golf-card button {
+  font: bold 0.95em 'Arial Black', Arial, sans-serif; padding: 0.45em 1.3em; margin: 0 0.3em; cursor: pointer; color: #fff;
+  background: linear-gradient(#40a040, #1a5a1a); border: 0.12em solid #fff04a;
+}
+.golf-panel .meter .pintick { position: absolute; top: -0.3em; bottom: -0.3em; width: 0; margin-left: -0.08em; border-left: 0.16em dashed #ff70ff; }
+.golf-panel .meter .pintick::after { content: 'PIN'; position: absolute; top: -1.05em; left: -0.8em; font: bold 0.55em Arial, sans-serif; color: #ff9cff; text-shadow: 0 0 0.2em #000; }

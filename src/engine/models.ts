@@ -467,6 +467,11 @@ const PROPS_BUILD: Record<string, PropFn> = {
     p.cyl('water', '#ffffff', w / 2, 0.58, h / 2, 1.3, 1.3, 0.02, 16);
     p.cyl('stone', '#ffffff', w / 2, 1.1, h / 2, 0.15, 0.25, 1.2, 8);
     p.cyl('stone', '#ffffff', w / 2, 1.7, h / 2, 0.6, 0.2, 0.15, 12);
+    p.hotspot(w / 2, 0.9, h / 2, 2.9, 1.8, 2.9); // a golf ball glints in the basin: click to play
+    // someone has stuck a golf flag in the basin, with a ball beside it
+    p.sphere('flat', '#ffffff', w / 2 + 0.7, 0.64, h / 2 + 0.4, 0.07, 1, 8);
+    p.cyl('flat', '#f0f0f0', w / 2 + 0.85, 1.25, h / 2 + 0.6, 0.02, 0.02, 1.3, 6);
+    p.box('flat', '#e02020', w / 2 + 1.05, 1.75, h / 2 + 0.6, 0.4, 0.26, 0.02);
     p.collide(w / 2 - 1.45, 0, h / 2 - 1.45, w / 2 + 1.45, 1.0, h / 2 + 1.45);
   },
   statue(p) {
