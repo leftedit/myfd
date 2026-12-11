@@ -20,6 +20,7 @@ import {
 } from './extra';
 import { createAmbience, footstep, playSfx, type BaseSfxName, type Loop } from './sfx';
 import { Synth } from './synth';
+import { Recital } from './recital';
 import { gain } from './util';
 
 export type { EmitterSound } from './extra';
@@ -74,6 +75,8 @@ function musicKey(m: MusicSpec): string {
 }
 
 export class AudioSystem {
+  private recital: { r: Recital; synth: Synth; panner: PannerNode; end: ReturnType<typeof setTimeout> } | null = null;
+  private musicDuck = 1;
   private ctx: AudioContext | null = null;
   private initPromise: Promise<void> | null = null;
   private _ready = false;
@@ -491,6 +494,59 @@ export class AudioSystem {
     this.updateEmitters();
   }
 
+  // ---------------------------------------------------------------- piano
+
+  get pianoPlaying(): boolean {
+    return !!this.recital;
+  }
+
+  /**
+   * Play Bach's Prelude in C (BWV 846) from a piano at pos. The zone music is ducked
+   * while it plays. Calls onEnd when the piece finishes (not when stopped).
+   */
+  playPiano(pos: { x: number; y: number; z: number }, onEnd?: () => void): number {
+    if (!this.live()) return 0;
+    this.stopPiano();
+    const ctx = this.ctx!;
+    const synth = new Synth(ctx);
+    const panner = this.makePanner(pos.x, pos.y, pos.z, false);
+    panner.refDistance = 3;
+    panner.rolloffFactor = 0.8;
+    const level = gain(ctx, 2.2);
+    synth.out.connect(level).connect(panner);
+    synth.wetOut.connect(gain(ctx, 0.7)).connect(panner);
+    panner.connect(this.sfxBus);
+    const r = new Recital(ctx, synth);
+    r.play();
+    this.duck(0.15);
+    const end = setTimeout(() => {
+      this.stopPiano();
+      onEnd?.();
+    }, r.duration * 1000);
+    this.recital = { r, synth, panner, end };
+    return r.duration;
+  }
+
+  stopPiano(): void {
+    const rc = this.recital;
+    if (!rc) return;
+    this.recital = null;
+    clearTimeout(rc.end);
+    rc.r.stop();
+    rc.synth.allNotesOff(this.ctx!.currentTime, 0.6);
+    setTimeout(() => {
+      rc.synth.dispose();
+      rc.panner.disconnect();
+    }, 2500);
+    this.duck(1);
+  }
+
+  private duck(k: number): void {
+    this.musicDuck = k;
+    if (!this.ctx) return;
+    this.musicBus.gain.setTargetAtTime(MUSIC_LEVEL * this.volumes.music * k, this.ctx.currentTime, k < 1 ? 0.4 : 1.2);
+  }
+
   // ---------------------------------------------------------------- volumes
 
   setVolumes(v: { master?: number; music?: number; sfx?: number }): void {
@@ -501,7 +557,7 @@ export class AudioSystem {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     this.master.gain.setTargetAtTime(this.volumes.master, now, 0.05);
-    this.musicBus.gain.setTargetAtTime(MUSIC_LEVEL * this.volumes.music, now, 0.05);
+    this.musicBus.gain.setTargetAtTime(MUSIC_LEVEL * this.volumes.music * this.musicDuck, now, 0.05);
     this.sfxBus.gain.setTargetAtTime(this.volumes.sfx, now, 0.05);
     this.uiBus.gain.setTargetAtTime(this.volumes.sfx, now, 0.05);
     this.ambBus.gain.setTargetAtTime(AMB_LEVEL * this.volumes.sfx, now, 0.05);

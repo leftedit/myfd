@@ -556,7 +556,7 @@ export class Game {
         return { cursor: 'grab', text: `Take: ${it.e.name}` };
       case 'prop': {
         if (it.e.model === 'bell') return { cursor: 'hand', text: 'Ring the bell' };
-        if (it.e.model === 'piano' && !it.e.inspect) return { cursor: 'hand', text: 'Grand piano' };
+        if (it.e.model === 'piano') return { cursor: 'hand', text: this.pianoAt === it.e ? 'Stop playing' : 'Play the piano' };
         if (it.e.model === 'bar') return { cursor: 'grab', text: 'Grab a drink' };
         if (it.e.model.startsWith('painting')) return { cursor: 'eye', text: `Look at: ${paintingTitle(it.e)}` };
         return { cursor: 'eye', text: `Examine: ${PROP_MAP[it.e.model]?.name ?? 'object'}` };
@@ -620,10 +620,7 @@ export class Game {
           }
           return;
         }
-        if (e.model === 'piano' && !e.inspect) {
-          this.ui.message('A single key sticks. The piano is badly out of tune.');
-          return;
-        }
+        if (e.model === 'piano') return this.togglePiano(e);
         const built = buildProp(e.model, 0, 0, 0, 0);
         if (built) {
           this.exitLockForUI();
@@ -690,6 +687,33 @@ export class Game {
     this.flushReady.set(e, now + 4);
     this.playSfx('flush', pos);
     if (Math.random() < 0.35) this.ui.message(pickOne(FLUSH_LINES));
+  }
+
+  private pianoAt: PropEntity | null = null;
+
+  private togglePiano(e: PropEntity) {
+    if (this.pianoAt) {
+      this.audio.stopPiano();
+      const was = this.pianoAt;
+      this.pianoAt = null;
+      if (was === e) {
+        this.ui.message('You stop playing. The last note hangs in the air.');
+        return;
+      }
+    }
+    const pos = new THREE.Vector3(e.x + 1, floorBase(e.floor) + 1, e.y + 1);
+    const dur = this.audio.playPiano(pos, () => {
+      if (this.pianoAt !== e) return;
+      this.pianoAt = null;
+      this.ui.message('The last chord fades away. Somewhere in the hotel, someone claps slowly.');
+    });
+    if (!dur) return;
+    this.pianoAt = e;
+    this.ui.message(this.drunk > 0.3
+      ? 'You play Bach. Mostly the right notes. Some of them twice.'
+      : "You sit at the piano and play Bach's Prelude in C. Rather well, actually.");
+    const listener = this.npcs.find((n) => n.talks && !this.talk && n.pos.distanceTo(pos) < 10);
+    if (listener) setTimeout(() => this.ui.say(listener.name, pickOne(PIANO_PRAISE[listener.def.name] ?? ['Bravo.'])), 6000);
   }
 
   private haveDrink(pos: THREE.Vector3) {
@@ -1090,3 +1114,9 @@ export const PAINTINGS: [string, string][] = [
 function paintingTitle(e: PropEntity) {
   return PAINTINGS[propVariant(e.x, e.y)][0];
 }
+
+const PIANO_PRAISE: Record<string, string[]> = {
+  Bobby: ['Bach, Sir? Very good, Sir. The guests used to dance to that.', 'Lovely, Sir. Mind the sticky key.'],
+  Barrymore: ['Lovely. Do you know the Duke Nukem theme?', 'Very nice. Very clean. Like a freshly bleached bowl.'],
+  Wilbur: ['The pigeons like that one. That worries me.'],
+};
